@@ -46,6 +46,7 @@ QUERIES = [
     "flood street India", "waterlogging", "flood Mumbai", "flood Chennai", "flood Kerala", "flood Dhaka",
     "flood Cambodia street", "flood Myanmar street", "flood Taiwan street", "monsoon street motorcycle",
 ]
+META = "LicenseShortName|LicenseUrl|Artist|DateTimeOriginal|ImageDescription|Categories"
 SOURCE_FIELDS = ["file", "license", "author", "page"]
 LABEL_FIELDS = ["file", "kind", "x1", "y1", "x2", "y2", "level", "labeler", "review"]
 
@@ -115,8 +116,10 @@ def parse_page(page: dict) -> dict | None:
     url = thumb(info)
     if url is None:
         return None
-    return dict(id=str(page["pageid"]), url=url, page=info["descriptionurl"],
-                license=meta["LicenseShortName"], author=meta["Artist"])
+    day = re.match(r"\d{4}-\d\d-\d\d", meta.get("DateTimeOriginal", ""))
+    return dict(id=str(page["pageid"]), url=url, page=info["descriptionurl"], license=meta["LicenseShortName"],
+                author=meta["Artist"], license_url=meta.get("LicenseUrl", ""), date=day[0] if day else "",
+                title=meta.get("ImageDescription", "")[:300], tags=meta.get("Categories", ""))
 
 
 def search(query: str, most: int, fetch=get):
@@ -124,7 +127,7 @@ def search(query: str, most: int, fetch=get):
     params = dict(action="query", format="json", formatversion=2, generator="search", gsrnamespace=6,
                   gsrsearch=f"{query} filetype:bitmap", gsrlimit=50, prop="imageinfo",
                   iiprop="url|extmetadata|size|mime", iiurlwidth=1280,
-                  iiextmetadatafilter="LicenseShortName|Artist")
+                  iiextmetadatafilter=META)
     seen = 0
     while seen < most:
         data = ask(f"{API}?{urllib.parse.urlencode(params)}", fetch)
@@ -223,6 +226,11 @@ class Collector:
         if all(r["file"] != row["file"] for r in read_csv(path)):
             append_csv(path, fields, [{k: row[k] for k in fields}])
 
+    def mark(self, key: str) -> None:
+        self.seen.add(key)
+        with self.seen_file.open("a", encoding="utf-8") as f:
+            f.write(key + "\n")
+
     def run(self, limit: int, per_query: int = 300, queries=QUERIES) -> int:
         bikes = 0
         for q in queries:
@@ -239,9 +247,7 @@ class Collector:
                             print(f"  bỏ qua {item['page']}: {e}")
                             continue
                         time.sleep(self.pause)
-                    self.seen.add(key)
-                    with self.seen_file.open("a", encoding="utf-8") as f:
-                        f.write(key + "\n")
+                    self.mark(key)
                     if bikes + got >= limit:
                         break
             except (OSError, ValueError) as e:

@@ -1,15 +1,17 @@
 """Chia tập cho ảnh mới sao cho ảnh của cùng một trận ngập không nằm ở hai tập.
 
-Hai ảnh được coi là có thể cùng trận ngập khi cùng tác giả, hoặc cùng nơi và thời gian không loại trừ nhau. Thiếu ngày
+Hai ảnh được coi là có thể cùng trận ngập khi cùng tác giả, cùng nơi và thời gian không loại trừ nhau, hoặc cùng nước và
+chụp cách nhau không quá 14 ngày. Thiếu ngày
 chụp thì coi như có thể trùng: thà gom nhầm hai trận vào một nhóm còn hơn để lộ ảnh kiểm tra sang tập train.
 Tập đã chốt trong splits.csv không bao giờ đổi; ảnh cùng trận với data/external luôn vào test.
 """
 import re
 import unicodedata
 from datetime import date
+from pathlib import Path
 from urllib.parse import unquote
 
-from .collect import split_of
+from .collect import append_csv, read_csv, split_of
 from .prepare import UnionFind
 
 DROP = "bỏ"  # dính tới nhiều tập đã chốt: không dùng ở tập nào
@@ -40,6 +42,13 @@ def _pattern(name: str) -> re.Pattern:
     return re.compile(body if len(name) >= 6 else rf"\b{body}\b")  # tên ngắn (hue) phải đứng riêng
 
 
+COUNTRIES = [
+    "vietnam", "thailand", "indonesia", "malaysia", "philippines", "cambodia", "laos", "myanmar", "taiwan", "china",
+    "india", "bangladesh", "pakistan", "nepal", "sri lanka", "japan", "nigeria", "cameroon", "benin", "togo", "ghana",
+    "uganda", "kenya", "rwanda", "burundi", "tanzania", "mozambique", "madagascar", "congo", "senegal", "mali",
+    "niger", "chad", "sudan", "ivory coast", "burkina faso", "brazil", "colombia", "peru", "ecuador", "argentina",
+    "paraguay", "italy", "spain", "france", "germany", "greece", "iran", "australia",
+]
 PATTERNS = {place: [_pattern(n) for n in names] for place, names in PLACES.items()}
 
 
@@ -56,16 +65,20 @@ def describe(row: dict) -> dict:
     taken = date.fromisoformat(row["date"][:10]) if row.get("date") else None
     years = {taken.year} if taken else {int(y) for y in re.findall(r"(?<!\d)(?:19|20)\d\d(?!\d)", text)}
     return dict(who=person(row.get("author", "")), date=taken, years=years,
+                countries={c for c in COUNTRIES if re.search(rf"\b{c}\b", clean)},
                 places={k for k, ps in PATTERNS.items() if any(p.search(clean) for p in ps)})
 
 
 def same_event(a: dict, b: dict) -> bool:
     if a["who"] and a["who"] == b["who"]:
         return True
+    near = a["date"] and b["date"] and abs((a["date"] - b["date"]).days) <= MAX_DAYS
+    if near and a["countries"] & b["countries"]:
+        return True
     if not a["places"] & b["places"]:
         return False
     if a["date"] and b["date"]:
-        return abs((a["date"] - b["date"]).days) <= MAX_DAYS
+        return near
     return not a["years"] or not b["years"] or bool(a["years"] & b["years"])
 
 
@@ -92,3 +105,21 @@ def assign(new: list[dict], fixed: list[dict], external: list[dict]) -> list[dic
         for i in ids:
             out[i] = dict(file=new[i]["file"], group=name, split=split)
     return out
+
+
+def add_splits(out: Path, external: Path) -> list[dict]:
+    """Thêm ảnh mới vào splits.csv, không đổi dòng cũ."""
+    path = out / "splits.csv"
+    fixed = read_csv(path)
+    have = {r["file"] for r in fixed}
+    source = {r["file"]: r for r in read_csv(out / "sources.csv")}
+    for table in ("openverse.csv", "commons.csv"):  # có thêm ngày chụp và mô tả
+        source |= {r["file"]: r for r in read_csv(out / table)}
+    labelled = {r["file"] for r in read_csv(out / "labels.csv")}
+    new = [r for f, r in source.items() if f in labelled and f not in have]
+    rows = assign(new, [dict(source.get(r["file"], {}), **r) for r in fixed], read_csv(external / "sources.csv"))
+    if rows:
+        append_csv(path, ["file", "group", "split"], rows)
+        dropped = sum(r["split"] == DROP for r in rows)
+        print(f"Chia tập thêm {len(rows)} ảnh, trong đó bỏ {dropped} ảnh dính tới nhiều tập.")
+    return rows

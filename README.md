@@ -66,6 +66,7 @@ Xem các lần train bằng MLflow: `pip install mlflow`, rồi `mlflow ui --bac
 | `floodlevel/review.py`, `web/review.html` | Trang duyệt nhãn: `python -m floodlevel.review`, mở <http://localhost:8001> |
 | `floodlevel/collect.py` | Gom ảnh xe máy ngập từ Wikimedia Commons: `python -m floodlevel.collect` |
 | `floodlevel/openverse.py` | Gom ảnh xe máy ngập từ Flickr qua Openverse, tự dừng khi hết lượt hoặc đủ 100 MB |
+| `floodlevel/commons.py` | Rà các thể loại lũ lụt trên Wikimedia, dò xe máy trên ảnh nhỏ trước khi tải ảnh lớn |
 | `floodlevel/events.py` | Xếp ảnh cùng một trận ngập vào cùng một tập |
 | `floodlevel/motorbike.py` | Train và chấm mô hình xe máy 3 mức |
 | `floodlevel/label_curve.py` | Đo xem thêm nhãn thì điểm tăng bao nhiêu |

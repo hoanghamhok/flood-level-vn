@@ -20,8 +20,8 @@ from pathlib import Path
 
 from PIL import Image
 
-from .collect import AGENT, MAX_WAIT, OUT, Collector, allowed, append_csv, read_csv
-from .events import DROP, assign, person
+from .collect import AGENT, MAX_WAIT, OUT, Collector, allowed, read_csv
+from .events import add_splits, person
 from .external import EXT
 from .paths import MODELS
 from .pipeline import FloodPipeline
@@ -204,11 +204,6 @@ class OpenverseCollector(Collector):
             super().note("openverse.csv", FIELDS, row)
         super().note(table, fields, row)
 
-    def mark(self, key: str) -> None:
-        self.seen.add(key)
-        with self.seen_file.open("a", encoding="utf-8") as f:
-            f.write(key + "\n")
-
     def run(self, queries=QUERIES, max_pages: int = 12) -> int:
         """Gom cho tới khi hết từ khóa hoặc phải dừng; luôn chia tập cho phần đã gom được."""
         bikes = failures = 0
@@ -252,25 +247,8 @@ class OpenverseCollector(Collector):
         except Stop as e:
             print(f"Dừng: {e}. Chạy lại lệnh này để làm tiếp.")
         finally:
-            self.split()
+            add_splits(self.out, self.external)
         return bikes
-
-    def split(self) -> list[dict]:
-        """Thêm ảnh mới vào splits.csv, không đổi dòng cũ."""
-        path = self.out / "splits.csv"
-        fixed = read_csv(path)
-        have = {r["file"] for r in fixed}
-        source = {r["file"]: r for r in read_csv(self.out / "sources.csv")}
-        source |= {r["file"]: r for r in read_csv(self.out / "openverse.csv")}
-        labelled = {r["file"] for r in read_csv(self.out / "labels.csv")}
-        new = [r for f, r in source.items() if f in labelled and f not in have]
-        old = [dict(source.get(r["file"], {}), **r) for r in fixed]
-        rows = assign(new, old, read_csv(self.external / "sources.csv"))
-        if rows:
-            append_csv(path, ["file", "group", "split"], rows)
-            dropped = sum(r["split"] == DROP for r in rows)
-            print(f"Chia tập thêm {len(rows)} ảnh, trong đó bỏ {dropped} ảnh dính tới nhiều tập.")
-        return rows
 
 
 def main() -> None:

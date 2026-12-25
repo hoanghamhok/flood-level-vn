@@ -6,6 +6,7 @@ data/raw/
 data/interim/
 data/motorbike/images/
 data/motorbike/openverse/
+data/motorbike/commons/
 mlruns/
 mlflow.db
 models/*.pt
