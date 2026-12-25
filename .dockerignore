@@ -1,0 +1,6 @@
+.venv
+data
+mlruns
+reports
+models/*.pt
+**/__pycache__
