@@ -105,7 +105,8 @@ Chạy cả hệ thống trên 15 ảnh đó: 6 ảnh có kết luận, 5 ảnh 
 - 20 test tự động đều qua; kiểm tra mã bằng ruff không có lỗi.
 - Đã thử web ở cỡ máy tính và điện thoại: ảnh có ô tô, ảnh chỉ có xe máy, file không phải ảnh.
 - Bản chạy demo hoạt động trong môi trường Python sạch, không cần PyTorch.
-- **Chưa kiểm tra:** `Dockerfile` chưa build vì Docker trên máy đang tắt; CI chưa chạy vì dự án chưa lên GitHub; video mới thử bằng clip ghép từ một ảnh, chưa thử video ngập thật.
+- CI trên GitHub chạy qua. Nhóm test API được bỏ qua ở đó vì repo không chứa file mô hình.
+- **Chưa kiểm tra:** `Dockerfile` chưa build vì Docker trên máy đang tắt; video mới thử bằng clip ghép từ một ảnh, chưa thử video ngập thật.
 
 ## 5. So với yêu cầu tuyển dụng
 
@@ -123,8 +124,8 @@ Danh sách kỹ năng tổng hợp từ phần tóm tắt tìm kiếm của các
 | REST API, test tự động | Có | `server.py`, `tests/` |
 | Object detection (YOLO) | Một phần | Dùng mô hình có sẵn, chưa tự train |
 | Video, tracking | Một phần | `video.py`, chưa đo trên video thật |
-| Docker, CI | Một phần | Đã viết, chưa chạy |
-| Git | Chưa | Chưa tạo repo, chưa commit |
+| Git, GitHub Actions (CI) | Có | Commit theo từng phần, `ci.yml` |
+| Docker | Một phần | Đã viết, chưa build |
 | Segmentation, OCR | Chưa | |
 | TensorRT, DeepStream, C++ | Chưa | |
 
@@ -141,4 +142,4 @@ Danh sách kỹ năng tổng hợp từ phần tóm tắt tìm kiếm của các
 1. Chụp hoặc thu thập ảnh xe máy ngập ở Việt Nam và gán nhãn theo [hướng dẫn](../docs/HUONG_DAN_GAN_NHAN.md). Đây là việc giúp app hợp Việt Nam nhất.
 2. Tự train phần tìm xe để có trọn kỹ năng detection.
 3. Thêm segmentation vùng nước.
-4. Đưa lên GitHub để CI chạy, rồi build Docker.
+4. Build thử Docker và đăng file mô hình ở mục Releases để người khác chạy được ngay.
