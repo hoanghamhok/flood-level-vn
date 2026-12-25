@@ -14,18 +14,19 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-RELEASE = "https://github.com/hoanghamhok/flood-level-vn/releases/download/v0.1.0"
+# Nhánh model-files chứa file lớn bằng Git LFS, tách khỏi main để clone vẫn nhẹ.
+MODEL_FILES = "https://media.githubusercontent.com/media/hoanghamhok/flood-level-vn/model-files"
 YOLOX = "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0"
 ZENODO = "https://zenodo.org/records/14833532/files"
 # (đường dẫn trong dự án, địa chỉ tải, SHA-256)
 DEMO = [
-    ("models/flood_fp32.onnx", f"{RELEASE}/flood_fp32.onnx",
+    ("models/flood_fp32.onnx", f"{MODEL_FILES}/flood_fp32.onnx",
      "792294813f1bad201d1331d371f9796355fa94fec2076dad8c72fb8ef43d4494"),
     ("models/yolox_s.onnx", f"{YOLOX}/yolox_s.onnx",
      "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063"),
 ]
 TRAIN = [
-    ("models/convnext_tiny-softmax-split-s0.pt", f"{RELEASE}/convnext_tiny-softmax-split-s0.pt",
+    ("models/convnext_tiny-softmax-split-s0.pt", f"{MODEL_FILES}/convnext_tiny-softmax-split-s0.pt",
      "10d201e03365c37069f2f6582906993927fd4e8d7854b924e8ad84dd9c4684b9"),
     ("data/raw/flooded_cars.zip", f"{ZENODO}/flooded_cars.zip?download=1",
      "83bd37c7716db701d17a0a6484ff6c628768911906f34f181a39d59221bc3de7"),
