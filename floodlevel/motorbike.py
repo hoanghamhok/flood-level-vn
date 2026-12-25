@@ -1,7 +1,7 @@
 """Phân mức ngập cho xe máy, 3 mức: 0 không ngập, 1 chỉ ngập lốp, 2 từ vành trở lên.
 
-python -m floodlevel.motorbike           train từ mô hình ô tô, chấm trên val
-python -m floodlevel.motorbike --test    chấm mô hình đã train trên test và ảnh Việt Nam
+python -m floodlevel.motorbike           thử các cấu hình đã chốt, chọn theo val, xét tiêu chí
+python -m floodlevel.motorbike --test    chấm một lần trên test và ảnh Việt Nam, chỉ khi val đã đạt
 
 Nhãn người duyệt (cột `review`) luôn được ưu tiên. Xe chưa ai duyệt thì dùng nhãn trong claude_labels.csv nếu có; báo
 cáo ghi rõ số nhãn mỗi nguồn. Không bao giờ dùng dự đoán của mô hình (cột `level`) làm nhãn. Ảnh Việt Nam trong
@@ -63,11 +63,14 @@ def load_labels(folder) -> pd.DataFrame:
     df = df[df.review.isin(list("01234"))]
     fixed = folder / "splits.csv"
     if fixed.exists():  # tập đã chốt trước khi train
-        split = df.file.map(pd.read_csv(fixed).set_index("file").split)
+        table = pd.read_csv(fixed).set_index("file")
+        split = df.file.map(table.split)
+        df = df.assign(group=df.file.map(table.group) if "group" in table else df.file)
         if split.isna().any():
             raise ValueError(f"Ảnh chưa được chia tập: {sorted(set(df.file[split.isna()]))}")
     else:
-        split = df.file.map(pd.read_csv(folder / "sources.csv").set_index("file").author).map(split_of)
+        author = df.file.map(pd.read_csv(folder / "sources.csv").set_index("file").author)
+        split, df = author.map(split_of), df.assign(group=author)
     return df.assign(level=to_three(df.review.astype(int)), split=split).reset_index(drop=True)
 
 
@@ -148,7 +151,7 @@ def gate(y, pred, car, common: int, groups, val_f1: float | None = None) -> dict
                 lead_over_car_ci90=over_car, lead_over_common_ci90=over_common)
 
 
-def compare(df, folder, car, bike, dev) -> dict:
+def compare(df, folder, car, bike, dev, common: int | None = None, val_f1: float | None = None) -> dict:
     """Mô hình xe máy so với mô hình ô tô gộp mức và so với luôn đoán mức hay gặp nhất."""
     if not len(df):
         return dict(n=0)
@@ -158,27 +161,49 @@ def compare(df, folder, car, bike, dev) -> dict:
                always_most_common=float(np.bincount(y).max() / len(y)),
                car_model=score(y, merge(predict(car, x, SIZE)).argmax(1)))
     if bike is not None:
-        out["motorbike_model"] = score(y, predict(bike, x, SIZE).argmax(1))
+        pred = predict(bike, x, SIZE).argmax(1)
+        out["motorbike_model"] = score(y, pred)
+        if common is not None:
+            out["gate"] = gate(y, pred, merge(predict(car, x, SIZE)).argmax(1), common, df.group.values, val_f1)
     return out
+
+
+def select(tr, va, car, backbone: str, dev) -> tuple[FloodNet, dict, list[dict]]:
+    """Train mọi cấu hình đã chốt; chọn theo macro-F1 trung bình các seed trên val, trả về mô hình của seed đầu."""
+    x, y = load_crops(tr, OUT).to(dev), torch.tensor(tr.level.values, device=dev)
+    xva, runs, best = load_crops(va, OUT).to(dev), [], None
+    for lr, epochs in GRID:
+        f1, first = [], None
+        for seed in SEEDS:
+            seed_all(seed)
+            bike = from_car(car, backbone).to(dev)
+            train(bike, x, y, epochs, lr)
+            f1.append(macro_f1(va.level.values, predict(bike, xva, SIZE).argmax(1)))
+            first = first or bike.cpu()
+        runs.append(dict(lr=lr, epochs=epochs, seed=SEEDS[0], val_macro_f1=f1, mean=float(np.mean(f1))))
+        print(json.dumps(runs[-1]), flush=True)
+        if best is None or runs[-1]["mean"] > best[1]["mean"]:
+            best = first, runs[-1]
+    return best[0].to(dev), best[1], runs
 
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser()
     p.add_argument("--test", action="store_true", help="chấm trên test, chỉ chạy sau khi đã chốt mô hình")
-    p.add_argument("--epochs", type=int, default=20)
-    p.add_argument("--lr", type=float, default=5e-5)
-    p.add_argument("--seed", type=int, default=0)
     a = p.parse_args(argv)
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     car, ckpt = load_checkpoint(MODELS / f"{CAR}.pt", dev)
     report = json.loads(REPORT.read_text("utf-8")) if REPORT.exists() else {}
 
     if a.test:
-        bike = load_checkpoint(MODEL, dev)[0] if MODEL.exists() else None
+        val = report.get("val", {})
+        if not MODEL.exists() or not val.get("gate", {}).get("passed") or "test" in report:
+            print("Không chạy test: chưa có mô hình đạt tiêu chí trên val, hoặc đã chạy test cho mô hình này rồi.")
+            return 1
+        bike = load_checkpoint(MODEL, dev)[0]
+        df = load_labels(OUT)
+        report["test"] = compare(df[df.split == "test"], OUT, car, bike, dev, report["common"], val["gate"]["macro_f1"])
         report["vietnam"] = compare(load_labels(EXT), EXT, car, bike, dev)
-        if bike is not None and (OUT / "labels.csv").exists():
-            df = load_labels(OUT)
-            report["test"] = compare(df[df.split == "test"], OUT, car, bike, dev)
     else:
         if not (OUT / "labels.csv").exists():
             print("Chưa có ảnh xe máy. Chạy: python -m floodlevel.collect")
@@ -189,14 +214,14 @@ def main(argv=None) -> int:
         if len(tr) < MIN_TRAIN or tr.level.nunique() < LEVELS or not len(va):
             print(f"Chưa đủ nhãn: cần ít nhất {MIN_TRAIN} xe train đủ 3 mức và có xe val. Hãy gom và duyệt thêm.")
             return 1
-        seed_all(a.seed)
-        bike = from_car(car, ckpt["config"]["backbone"]).to(dev)
-        train(bike, load_crops(tr, OUT).to(dev), torch.tensor(tr.level.values, device=dev), a.epochs, a.lr)
+        bike, chosen, runs = select(tr, va, car, ckpt["config"]["backbone"], dev)
         config = dict(backbone=ckpt["config"]["backbone"], head="softmax", classes=LEVELS, size=SIZE, start=CAR,
-                      **vars(a))
+                      **{k: chosen[k] for k in ("lr", "epochs", "seed")})
         torch.save(dict(state={k: v.cpu() for k, v in bike.state_dict().items()}, config=config), MODEL)
         # Mô hình mới thì điểm test cũ không còn đúng.
-        report = dict(config=config, train=len(tr), val=compare(va, OUT, car, bike, dev))
+        common = int(tr.level.mode()[0])
+        report = dict(config=config, train=len(tr), train_counts=np.bincount(tr.level, minlength=LEVELS).tolist(),
+                      common=common, runs=runs, val=compare(va, OUT, car, bike, dev, common))
     REPORT.write_text(json.dumps(report, indent=2, ensure_ascii=False), "utf-8")
     print(json.dumps(report, indent=2, ensure_ascii=False))
     return 0
