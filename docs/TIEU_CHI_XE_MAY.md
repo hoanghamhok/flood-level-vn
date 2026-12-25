@@ -48,3 +48,23 @@ Số xe dùng được theo mức 0/1/2, nhãn do Claude gán:
 - Trận ngập mới có xe mức 1 hoặc 2 được chia cho val và test để cân số xe từng mức, làm trước khi train.
 - Ảnh cũ giữ nguyên tập. Trận lụt Malaysia tháng 12/2021 có ảnh ở cả train và test, khác thị trấn.
 - Lụt Sumatra cuối tháng 11/2025 có ảnh ở cả train (Aceh Tamiang) và val (Padang Pariaman), khác tỉnh.
+
+## Kết quả trên val (26/12/2026): không đạt
+
+Cấu hình có trung bình cao nhất: tốc độ học 1e-4, 15 vòng (0,664; ba seed 0,642 / 0,623 / 0,728). Xét seed 0 như đã chốt:
+
+| Tiêu chí | Kết quả | Đạt? |
+|---|---|---|
+| Đủ dữ liệu | 20 / 11 / 15 xe | Có |
+| macro-F1 ít nhất 0,65 | 0,642 | **Không** |
+| Mức nào cũng nhận ra ít nhất một nửa | 80% / **36%** / 73% | **Không** |
+| Hơn mô hình ô tô (0,460) | chênh 0,07 đến 0,30 | Có |
+| Hơn cách luôn đoán mức 0 | chênh 0,31 đến 0,55 | Có |
+
+Vì vậy chưa chạy test, chưa nối vào app. Seed 2 có điểm cao hơn nhưng không được chọn sau khi đã thấy điểm.
+
+Mô hình không lần nào nhầm giữa mức 0 và mức 2. Lỗi tập trung ở mức 1: 6 trong 11 xe mức 1 bị đoán thành mức 0. Val này đã
+dùng để xét một lần, nên đợt sau cần thêm trận ngập mới vào val trước khi train lại.
+
+Nhãn cũng là một nghi vấn: 9 trong 11 xe mức 1 của val là ca khó, Claude ghi không chắc khi gán. Trên val, mô hình sai 9 trong
+16 ca khó và 6 trong 30 ca còn lại. Nên có người duyệt các ca `hard` trước khi train lại.

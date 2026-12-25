@@ -91,6 +91,14 @@ tập kiểm tra độc lập.
   Chênh 3 xe trên 66 nên chưa kết luận được. Có dấu hiệu là train riêng có ích, nhất là để bớt đoán mức 1 thành mức 0.
 - Wikimedia gần cạn với các từ khóa hiện có: khoảng 100 MB cuối chỉ thêm 2 xe. Thiếu nhất là xe mức 1 và mức 2.
 
+**Đợt hai (26/12/2026): đã train, chưa đạt.** Tiêu chí, số liệu và kết quả nằm trong `docs/TIEU_CHI_XE_MAY.md`.
+
+- Thêm 243 xe từ Wikimedia (131 xe Philippines), tổng 372 xe. Dùng được: train 197, val 46, test 48. Chưa có người duyệt.
+- macro-F1 val 0,642 (cần 0,65), chỉ nhận ra 4 trong 11 xe mức 1. App vẫn từ chối kết luận về xe máy. Chưa chạy `--test`.
+- Rà theo cây danh mục (`generator=categorymembers`) ra nhiều xe hơn tìm bằng từ khóa. Wikimedia chỉ cho 10 lượt gọi API mỗi
+  phút khi User-Agent không có thông tin liên hệ.
+- Việc nên làm trước: người dùng duyệt các xe mức 1 và các ca `hard`, rồi thêm ảnh mức 1 từ trận ngập mới.
+
 ## 5. Quy ước đã thống nhất
 
 - Trả lời người dùng bằng tiếng Việt, giải thích dễ hiểu cho người mới. Lời nhắn commit bằng tiếng Anh.
