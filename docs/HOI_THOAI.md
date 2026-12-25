@@ -58,7 +58,7 @@ Khi đủ chắc để trả lời (64% số ảnh test), mô hình đúng kho�
 2. Gom ảnh xe máy ngập, chỉ dùng ảnh được phép và ghi nguồn. Mục tiêu khoảng 800 xe: 600 để train, 200 để kiểm tra. Có thể cần khoảng 650 ảnh, hơn 200 MB. Chưa biết có đủ ảnh hay không.
 3. Gán nhãn nháp, người dùng duyệt trên trang duyệt, theo đợt khoảng 200 xe. Sau mỗi đợt đo lại, điểm ngừng tăng thì dừng.
 4. Train đầu ra riêng cho xe máy, bắt đầu từ mô hình ô tô. Ảnh cùng nơi, cùng trận ngập phải nằm trong cùng một tập.
-5. Sau đó: tự train phần tìm xe, segmentation vùng nước, thử video ngập thật, build Docker, đăng file mô hình lên Releases.
+5. Sau đó: tự train phần tìm xe, segmentation vùng nước, thử video ngập thật, build Docker.
 
 ## 5. Quy ước đã thống nhất
 
@@ -84,20 +84,15 @@ Rồi cài thư viện, chọn **một** trong hai:
 | Chỉ chạy web và trang duyệt | `.\.venv\Scripts\python.exe -m pip install -r requirements-serve.txt` | Ước chừng 100–200 MB |
 | Train, chấm điểm (cần GPU NVIDIA) | `.\.venv\Scripts\python.exe -m pip install -r requirements.txt` | Vài GB, nên dùng Wi-Fi |
 
-**Những file không có trong repo.** Nên chép từ máy cũ bằng USB, đặt đúng đường dẫn:
+**Tải file mô hình và dữ liệu**, không cần USB:
 
-| File | Dung lượng | Cần cho |
+| Muốn làm | Lệnh | Dung lượng tải |
 |---|---|---|
-| `models/flood_fp32.onnx` | 111 MB | Web demo |
-| `models/yolox_s.onnx` | 36 MB | Web demo |
-| `data/external/images/` | 5 MB | Trang duyệt nhãn, chấm ảnh Việt Nam |
-| `models/convnext_tiny-softmax-split-s0.pt` | 111 MB | Train tiếp cho xe máy |
-| `data/raw/` | 168 MB | Train lại; sau đó chạy `python -m floodlevel.prepare` |
-| `reports/BAO_CAO.md` | rất nhỏ | Báo cáo tổng kết |
+| Chạy web demo | `.\.venv\Scripts\python.exe -m floodlevel.download` | Khoảng 150 MB |
+| Train tiếp | `.\.venv\Scripts\python.exe -m floodlevel.download --train`, rồi `.\.venv\Scripts\python.exe -m floodlevel.prepare` | Khoảng 430 MB |
 
-Không chép `.venv`: nó nặng 4,9 GB và không dùng được ở máy khác.
-
-Không có USB thì xem mục "Làm lại từ đầu" trong [README](../README.md). Riêng ảnh Việt Nam phải tải lại từng ảnh theo cột `page` trong `data/external/sources.csv`, ở bản rộng 1.280 điểm ảnh (riêng `Ha_Noi_flood_OctNov2008.jpg` là 768 × 1.024) để khớp tọa độ khung xe.
+Ảnh Việt Nam đã nằm trong repo nên trang duyệt nhãn chạy được ngay. Riêng `reports/BAO_CAO.md` không công khai, cần thì
+tự chép từ máy cũ.
 
 Kiểm tra máy mới đã ổn (cần bản cài đầy đủ):
 
@@ -105,7 +100,7 @@ Kiểm tra máy mới đã ổn (cần bản cài đầy đủ):
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-Đủ file mô hình thì 24 test qua. Thiếu thì nhóm test API tự bỏ qua.
+Đủ file mô hình thì 28 test qua. Thiếu thì nhóm test API tự bỏ qua.
 
 ## 7. Lệnh hay dùng
 
