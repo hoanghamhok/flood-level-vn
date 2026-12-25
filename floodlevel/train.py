@@ -47,6 +47,35 @@ def load_split(df, images, column: str, split: str, device):
     return x.to(device), torch.tensor(df.level.values[idx], device=device)
 
 
+class Trainer:
+    """Tối ưu hóa dùng chung cho mọi thí nghiệm: AdamW, warmup rồi giảm theo cosine, AMP, cắt gradient."""
+
+    def __init__(self, model, ytr, lr: float, total: int, warm: int, smoothing: float):
+        head = list(model.net.classifier.parameters())
+        head_ids = {id(p) for p in head}
+        body = [p for p in model.parameters() if id(p) not in head_ids]
+        self.model, self.smoothing, self.cuda = model, smoothing, ytr.is_cuda
+        self.opt = torch.optim.AdamW([dict(params=body, lr=lr), dict(params=head, lr=lr * 10)], weight_decay=0.05)
+        self.sched = torch.optim.lr_scheduler.LambdaLR(
+            self.opt, lambda s: min(1, (s + 1) / warm) * 0.5 * (1 + math.cos(math.pi * min(1, s / total))))
+        self.scaler = torch.amp.GradScaler("cuda", enabled=self.cuda)
+        counts = torch.bincount(ytr, minlength=5).float().clamp(min=1)
+        self.weight = (counts.mean() / counts).sqrt()
+
+    def step(self, x, y) -> float:
+        with torch.autocast("cuda", enabled=self.cuda):
+            logits = self.model(x)
+        loss = F.cross_entropy(logits.float(), y, weight=self.weight, label_smoothing=self.smoothing)
+        self.opt.zero_grad(set_to_none=True)
+        self.scaler.scale(loss).backward()
+        self.scaler.unscale_(self.opt)
+        torch.nn.utils.clip_grad_norm_(self.model.parameters(), 1.0)
+        self.scaler.step(self.opt)
+        self.scaler.update()
+        self.sched.step()
+        return loss.item()
+
+
 def fit(cfg: argparse.Namespace) -> dict:
     seed_all(cfg.seed)
     dev = "cuda" if torch.cuda.is_available() else "cpu"
@@ -56,37 +85,15 @@ def fit(cfg: argparse.Namespace) -> dict:
     xva, yva = load_split(df, images, cfg.split_column, "val", dev)
 
     model = FloodNet(cfg.backbone, cfg.head).to(dev)
-    head = list(model.net.classifier.parameters())
-    head_ids = {id(p) for p in head}
-    body = [p for p in model.parameters() if id(p) not in head_ids]
-    opt = torch.optim.AdamW([dict(params=body, lr=cfg.lr), dict(params=head, lr=cfg.lr * 10)],
-                            weight_decay=0.05)
     steps = len(xtr) // cfg.batch
-    total, warm = cfg.epochs * steps, 2 * steps
-    sched = torch.optim.lr_scheduler.LambdaLR(
-        opt, lambda s: min(1, (s + 1) / warm) * 0.5 * (1 + math.cos(math.pi * min(1, s / total))))
-    scaler = torch.amp.GradScaler("cuda", enabled=dev == "cuda")
-    counts = torch.bincount(ytr, minlength=5).float()
-    weight = (counts.mean() / counts).sqrt()
+    trainer = Trainer(model, ytr, cfg.lr, cfg.epochs * steps, 2 * steps, 0.05 if cfg.head == "softmax" else 0.0)
 
     history, best, best_state, start = [], None, None, time.time()
     for epoch in range(cfg.epochs):
         model.train()
         loss_sum = 0.0
         for idx in torch.randperm(len(xtr), device=dev)[: steps * cfg.batch].split(cfg.batch):
-            x = augment(xtr[idx].float() / 255, cfg.size)
-            with torch.autocast("cuda", enabled=dev == "cuda"):
-                logits = model(x)
-            loss = F.cross_entropy(logits.float(), ytr[idx], weight=weight,
-                                   label_smoothing=0.05 if cfg.head == "softmax" else 0.0)
-            opt.zero_grad(set_to_none=True)
-            scaler.scale(loss).backward()
-            scaler.unscale_(opt)
-            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-            scaler.step(opt)
-            scaler.update()
-            sched.step()
-            loss_sum += loss.item() * len(idx)
+            loss_sum += trainer.step(augment(xtr[idx].float() / 255, cfg.size), ytr[idx]) * len(idx)
         prob = predict(model, xva, cfg.size)
         row = dict(epoch=epoch, train_loss=loss_sum / (steps * cfg.batch), **summarize(yva.cpu(), prob.argmax(1), prob))
         history.append(row)
