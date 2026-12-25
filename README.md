@@ -60,6 +60,9 @@ Xem các lần train bằng MLflow: `pip install mlflow`, rồi `mlflow ui --bac
 | `floodlevel/pipeline.py`, `server.py`, `web/` | YOLOX + phân mức ngập, API, giao diện |
 | `floodlevel/video.py` | Theo dõi xe trong video |
 | `floodlevel/external.py`, `data/external/` | Ảnh ngập ở Việt Nam |
+| `floodlevel/review.py`, `web/review.html` | Trang duyệt nhãn: `python -m floodlevel.review`, mở <http://localhost:8001> |
+| `floodlevel/label_curve.py` | Đo xem thêm nhãn thì điểm tăng bao nhiêu |
+| `docs/HOI_THOAI.md` | Ghi lại quá trình làm và cách làm tiếp ở máy khác |
 | `docs/HUONG_DAN_GAN_NHAN.md` | Cách gán nhãn ảnh xe máy |
 
 ## Nguồn và giấy phép
