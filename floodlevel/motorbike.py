@@ -30,6 +30,10 @@ LEVELS, SIZE, BATCH = 3, 224, 32
 CAR = "convnext_tiny-softmax-split-s0"
 MODEL, REPORT = MODELS / "motorbike.pt", REPORTS / "motorbike.json"
 MIN_TRAIN = 100
+# Tiêu chí bật tính năng xe máy, chốt trước khi train: docs/TIEU_CHI_XE_MAY.md. Không nới sau khi thấy điểm.
+MIN_PER_LEVEL, MIN_GROUPS, MIN_F1, MIN_RECALL, MAX_DROP = 10, 3, 0.65, 0.5, 0.15
+GRID = [(lr, epochs) for lr in (3e-5, 1e-4) for epochs in (15, 30)]
+SEEDS = (0, 1, 2)
 
 
 def to_three(level):
@@ -104,6 +108,44 @@ def score(y, pred) -> dict:
     """Điểm kèm ma trận nhầm lẫn: hàng là nhãn, cột là mô hình đoán."""
     return dict(**summarize(y, pred, classes=LEVELS),
                 confusion=confusion_matrix(y, pred, labels=range(LEVELS)).tolist())
+
+
+def macro_f1(y, pred) -> float:
+    """Như f1_score(average="macro") của sklearn, nhưng đủ nhanh để tính hàng nghìn lần khi bootstrap."""
+    m = np.bincount(np.asarray(y) * LEVELS + pred, minlength=LEVELS**2).reshape(LEVELS, LEVELS)
+    return float((2 * m.diagonal() / np.maximum(m.sum(0) + m.sum(1), 1)).mean())
+
+
+def lead(y, pred, other, groups, n: int = 2000) -> list[float]:
+    """Khoảng tin cậy 90% của phần macro-F1 hơn `other`, lấy mẫu lại theo nhóm trận ngập."""
+    y, pred, other, groups = map(np.asarray, (y, pred, other, groups))
+    rng = np.random.default_rng(0)
+    members = [np.flatnonzero(groups == g) for g in np.unique(groups)]
+    diff = []
+    for _ in range(n):
+        i = np.concatenate([members[k] for k in rng.integers(0, len(members), len(members))])
+        diff.append(macro_f1(y[i], pred[i]) - macro_f1(y[i], other[i]))
+    return [float(v) for v in np.percentile(diff, [5, 95])]
+
+
+def enough(y, groups) -> bool:
+    """Mỗi mức có đủ xe, từ đủ nhiều trận ngập, để điểm có ý nghĩa."""
+    y, groups = np.asarray(y), np.asarray(groups)
+    return all((y == k).sum() >= MIN_PER_LEVEL and len(set(groups[y == k])) >= MIN_GROUPS for k in range(LEVELS))
+
+
+def gate(y, pred, car, common: int, groups, val_f1: float | None = None) -> dict:
+    """Xét mô hình theo docs/TIEU_CHI_XE_MAY.md. `val_f1` chỉ truyền khi xét test."""
+    y, pred = np.asarray(y), np.asarray(pred)
+    recall = [float((pred[y == k] == k).mean()) if (y == k).any() else 0.0 for k in range(LEVELS)]
+    over_car, over_common = lead(y, pred, car, groups), lead(y, pred, np.full(len(y), common), groups)
+    checks = dict(enough_data=enough(y, groups), macro_f1=macro_f1(y, pred) >= MIN_F1,
+                  recall=min(recall) >= MIN_RECALL, beats_car=over_car[0] > 0, beats_common=over_common[0] > 0)
+    if val_f1 is not None:
+        checks["close_to_val"] = val_f1 - macro_f1(y, pred) <= MAX_DROP
+    checks = {k: bool(v) for k, v in checks.items()}
+    return dict(passed=all(checks.values()), checks=checks, macro_f1=float(macro_f1(y, pred)), recall=recall,
+                lead_over_car_ci90=over_car, lead_over_common_ci90=over_common)
 
 
 def compare(df, folder, car, bike, dev) -> dict:

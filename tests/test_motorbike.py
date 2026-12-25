@@ -164,3 +164,25 @@ def test_claude_labels_only_fill_unreviewed(tmp_path):
     (tmp_path / "splits.csv").write_text("file,split\nb.jpg,val\n", "utf-8")
     with pytest.raises(ValueError, match="a.jpg"):
         load_labels(tmp_path)
+
+
+def test_gate_needs_every_condition():
+    pytest.importorskip("torch")
+    from floodlevel.metrics import summarize
+    from floodlevel.motorbike import gate, macro_f1
+
+    y = np.repeat([0, 1, 2], 20)
+    groups = np.tile(np.arange(10), 6)
+    car = np.zeros(60, int)
+    noisy = np.random.default_rng(0).integers(0, 3, 60)
+    assert macro_f1(y, noisy) == pytest.approx(summarize(y, noisy, classes=3)["macro_f1"])
+    good = gate(y, y, car, 0, groups)
+    assert good["passed"] and good["lead_over_car_ci90"][0] > 0
+    failed = {
+        "enough_data": gate(y, y, car, 0, np.where(y == 2, 0, groups)),  # mức 2 chỉ từ một trận ngập
+        "recall": gate(y, np.where(y == 1, 2, y), car, 0, groups),
+        "beats_car": gate(y, y, y, 0, groups),
+        "close_to_val": gate(y, np.where(groups < 4, 0, y), car, 0, groups, val_f1=1.0),
+    }
+    for name, result in failed.items():
+        assert not result["passed"] and not result["checks"][name], name
