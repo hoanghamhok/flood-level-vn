@@ -55,17 +55,17 @@ kbd{font:inherit;font-size:.85em;border:1px solid var(--line);border-radius:4px;
     <div class="opts" id="opts"></div>
     <p id="status" role="status"></p>
     <div class="nav"><button class="btn" id="prev">Xe trước</button><button class="btn" id="next">Xe sau</button><button class="btn" id="clear">Bỏ chọn</button></div>
-    <p class="soft keys" style="margin-top:12px">Phím tắt: <kbd>0</kbd>–<kbd>4</kbd> chọn mức, <kbd>X</kbd> không thấy rõ, <kbd>←</kbd> <kbd>→</kbd> chuyển xe.</p>
+    <p class="soft keys" style="margin-top:12px">Phím tắt: phím số chọn mức, <kbd>X</kbd> không thấy rõ, <kbd>←</kbd> <kbd>→</kbd> chuyển xe.</p>
   </section>
 </div>
 </main>
 <script>
 const $=id=>document.getElementById(id);
 const TEXT={
- "xe máy":["Không có nước đọng, đường chỉ ướt","Chỉ ngập phần lốp, chưa tới vành","Từ vành đến dưới trục bánh","Từ trục bánh đến dưới đỉnh bánh","Từ đỉnh bánh trở lên"],
+ "xe máy":["Không có nước đọng, đường chỉ ướt","Chỉ ngập phần lốp, chưa tới vành","Từ vành bánh trở lên, sâu hơn nữa cũng chọn mức này"],
  "ô tô":["Không có nước đọng","Nước chạm phần dưới lốp","Ngập phần lớn bánh, tới gầm hoặc cản","Tới nắp ca-pô","Tới cửa kính hoặc cao hơn"]};
 // Chiều cao mặt nước trong hình minh họa (khung 64 x 48, y tính từ trên xuống).
-const WATER={"xe máy":[48,41,31,16,3],"ô tô":[48,41,34,24,14]};
+const WATER={"xe máy":[48,41,27],"ô tô":[48,41,34,24,14]};
 const ART={
  "xe máy":'<circle cx="32" cy="25" r="20" fill="none" stroke="currentColor" stroke-width="5"/><circle cx="32" cy="25" r="13" fill="none" stroke="currentColor"/><path d="M32 12v26M19 25h26" stroke="currentColor"/><circle cx="32" cy="25" r="3" fill="currentColor"/>',
  "ô tô":'<path d="M4 38V27l12-3 8-12h20l8 12 8 3v11z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 24h28" stroke="currentColor"/><circle cx="17" cy="38" r="6.5" fill="var(--card)" stroke="currentColor" stroke-width="3"/><circle cx="47" cy="38" r="6.5" fill="var(--card)" stroke="currentColor" stroke-width="3"/>'};
@@ -97,7 +97,7 @@ function render(){
   $("title").textContent=`Xe ${at+1}: ${it.kind}`;
   const opt=(v,title,text,pic)=>{const b=document.createElement("button");b.className="opt";
     b.setAttribute("aria-pressed",it.review===v);
-    b.innerHTML=`${pic}<span><b>${title}</b><span class="soft">${text}</span></span>${it.level===v?'<span class="tag">nhãn nháp</span>':"<span></span>"}`;
+    b.innerHTML=`${pic}<span><b>${title}</b><span class="soft">${text}</span></span>${it.level===v&&it.labeler!=="model-draft"?'<span class="tag">nhãn nháp</span>':"<span></span>"}`;
     b.onclick=()=>save(v);return b};
   $("opts").replaceChildren(...TEXT[it.kind].map((t,l)=>opt(String(l),"Mức "+l,t,art(it.kind,l))),
     opt("skip","Không thấy rõ","Không thấy bánh xe hoặc mặt nước, hay ảnh quá mờ",'<svg viewBox="0 0 64 48" aria-hidden="true"><text x="32" y="35" text-anchor="middle" font-size="30" font-weight="700" fill="currentColor">?</text></svg>'));
@@ -120,7 +120,7 @@ async function save(v){
 $("prev").onclick=()=>go(at-1);$("next").onclick=()=>go(at+1);$("clear").onclick=()=>save("");
 addEventListener("keydown",e=>{
   if(e.ctrlKey||e.metaKey||e.altKey||e.repeat||!items.length)return;
-  if("01234".includes(e.key)&&e.key)save(e.key);
+  if(/^[0-4]$/.test(e.key)){if(+e.key<TEXT[items[at].kind].length)save(e.key)}
   else if(e.key.toLowerCase()==="x")save("skip");
   else if(e.key==="ArrowLeft")go(at-1);
   else if(e.key==="ArrowRight")go(at+1)});

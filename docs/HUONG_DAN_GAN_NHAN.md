@@ -2,19 +2,20 @@
 
 Nhãn dựa vào **bộ phận xe bị nước che**, không dựa vào số cm.
 
-| Nhãn | Ô tô (đúng theo dữ liệu train) | Xe máy (đề xuất cho dữ liệu mới) |
+| Nhãn | Ô tô (đúng theo dữ liệu train) | Xe máy (3 mức, chốt ngày 25/12/2026) |
 |---|---|---|
 | 0 | Không có nước đọng | Không có nước đọng, đường chỉ ướt |
 | 1 | Nước chạm phần dưới lốp | Chỉ ngập phần lốp, chưa tới vành |
-| 2 | Ngập phần lớn bánh, tới gầm hoặc cản | Từ vành đến dưới trục bánh |
-| 3 | Tới nắp ca-pô | Từ trục bánh đến dưới đỉnh bánh |
-| 4 | Tới cửa kính hoặc cao hơn | Từ đỉnh bánh trở lên |
+| 2 | Ngập phần lớn bánh, tới gầm hoặc cản | Từ vành bánh trở lên, sâu hơn nữa cũng chọn mức này |
+| 3 | Tới nắp ca-pô | Không dùng |
+| 4 | Tới cửa kính hoặc cao hơn | Không dùng |
 | bỏ | Không thấy bánh xe và mặt nước, ảnh quá mờ | Như ô tô |
 
 Mô tả cho ô tô được suy ra khi xem ảnh trong bộ dữ liệu, không phải định nghĩa chính thức của tác giả.
 
-**Hai cột không cùng độ sâu.** Mức 2 của ô tô thường sâu hơn mức 2 của xe máy. Khi train chung, phải có hai đầu ra
-riêng cho hai loại xe, hoặc quy cả hai về cùng một thang độ sâu.
+**Hai cột không cùng độ sâu.** Mức 2 của ô tô thường sâu hơn mức 2 của xe máy, nên xe máy có mô hình riêng
+(`floodlevel/motorbike.py`) và không được so mức của hai loại xe với nhau. Nhãn xe máy 5 mức cũ tự chuyển được: mức 2,
+3, 4 gộp thành mức 2.
 
 ## Quy tắc
 
@@ -23,6 +24,12 @@ riêng cho hai loại xe, hoặc quy cả hai về cùng một thang độ sâu.
 3. Không chắc: bỏ ảnh, đừng đoán.
 4. Hai người gán độc lập 100 ảnh đầu, tính Cohen's kappa có trọng số. Dưới 0,7 thì sửa quy tắc rồi gán lại.
 5. Ghi nơi chụp và ngày ngập. Ảnh cùng nơi, cùng trận ngập phải nằm trong cùng một tập.
+
+## Ảnh xe máy mới gom
+
+`python -m floodlevel.collect --limit 200` tải ảnh vào `data/motorbike/`, rồi duyệt bằng
+`python -m floodlevel.review --folder data/motorbike`. Trang duyệt không hiện nhãn nháp của mô hình cho các xe này, để
+người duyệt không bị ảnh hưởng. Chỉ nhãn đã duyệt mới được dùng để train.
 
 ## Ảnh Việt Nam đang có
 

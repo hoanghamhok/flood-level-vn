@@ -1,0 +1,127 @@
+"""Test phần xe máy: không cần mạng hay file mô hình."""
+import json
+
+import cv2
+import numpy as np
+import pandas as pd
+import pytest
+
+from floodlevel import collect
+from floodlevel.collect import Collector, allowed, parse_page, read_csv, search, split_of
+from floodlevel.pipeline import antialias_weights
+
+
+def page(i, author="An", license_name="CC BY 2.0", **info):
+    meta = dict(Artist=dict(value=f'<a href="x">{author}</a>'), LicenseShortName=dict(value=license_name))
+    return dict(pageid=i, index=i, imageinfo=[dict(width=1000, height=800, mime="image/jpeg", thumburl=f"img:{i}",
+                                                   descriptionurl=f"page:{i}", extmetadata=meta) | info])
+
+
+def test_only_free_licenses():
+    assert all(map(allowed, ["CC BY 2.0", "CC BY-SA 4.0", "CC0", "Public domain", "CC BY-SA 3.0 de"]))
+    assert not any(map(allowed, ["CC BY-NC 2.0", "CC BY-ND 4.0", "CC BY-NC-SA 4.0", "GFDL", "Fair use", ""]))
+
+
+def test_parse_page():
+    assert parse_page(page(1))["author"] == "An"
+    assert parse_page(page(1, license_name="CC BY-NC 2.0")) is None
+    assert parse_page(page(1, width=300)) is None
+    assert parse_page(page(1, author="")) is None
+
+
+def test_search_follows_pages():
+    replies = iter([{"continue": {"gsroffset": 1}, "query": {"pages": [page(1)]}}, {"query": {"pages": [page(2)]}}])
+    urls = []
+
+    def fetch(url):
+        urls.append(url)
+        return json.dumps(next(replies)).encode()
+
+    assert [k for k, _ in search("q", 10, fetch)] == ["1", "2"] and "gsroffset=1" in urls[1]
+
+
+class FakePipe:
+    """Mỗi ảnh có một xe máy lớn ở giữa và một xe máy quá nhỏ."""
+
+    def detector(self, img):
+        return [(3, 0.9, np.array([200.0, 200, 500, 500])), (3, 0.9, np.array([10.0, 10, 40, 40]))]
+
+    def classify(self, crops):
+        return np.tile([0, 0, 0, 1.0, 0], (len(crops), 1))
+
+
+@pytest.fixture
+def setup(tmp_path, monkeypatch):
+    monkeypatch.setattr(collect.time, "sleep", lambda s: None)
+    ext = tmp_path / "external"
+    ext.mkdir()
+    (ext / "sources.csv").write_text("file,license,author,page\na.jpg,CC BY 2.0,Kiểm Tra,p\n", "utf-8")
+    pages = [page(1), page(2), page(3, author="Kiểm Tra"), page(4, author="Bình")]
+
+    def fetch(url):
+        if not url.startswith("img:"):
+            return json.dumps({"query": {"pages": pages}}).encode()
+        seed = {"img:1": 1, "img:2": 1}.get(url, 9)  # ảnh 2 trùng ảnh 1
+        img = np.random.default_rng(seed).integers(0, 255, (20, 25, 3), np.uint8)
+        return cv2.imencode(".png", cv2.resize(img, (1000, 800), interpolation=cv2.INTER_CUBIC))[1].tobytes()
+
+    return lambda: Collector(FakePipe(), tmp_path / "bike", ext, fetch), tmp_path / "bike"
+
+
+def test_collect_skips_duplicates_and_test_authors(setup):
+    make, out = setup
+    assert make().run(100, queries=["q"]) == 2
+    rows = read_csv(out / "labels.csv")
+    assert [r["file"] for r in rows] == ["commons_1.jpg", "commons_4.jpg"]
+    assert rows[0] | {"level": "2", "review": "", "labeler": "model-draft", "x1": "170", "y2": "530"} == rows[0]
+    assert [r["author"] for r in read_csv(out / "sources.csv")] == ["An", "Bình"]
+    assert make().run(100, queries=["q"]) == 0  # chạy lại không thêm trùng
+
+
+def test_collect_stops_at_limit(setup):
+    make, _ = setup
+    assert make().run(1, queries=["q"]) == 1
+    assert make().run(100, queries=["q"]) == 1  # làm tiếp phần còn lại
+
+
+def test_split_is_stable():
+    s = pd.Series([split_of(f"tác giả {i}") for i in range(2000)]).value_counts(normalize=True)
+    assert abs(s["test"] - 0.25) < 0.04 and abs(s["val"] - 0.15) < 0.04
+    assert split_of("An") == split_of("An")
+
+
+def test_app_preprocessing_matches_training():
+    torch = pytest.importorskip("torch")
+    from floodlevel.augment import resize
+
+    x = np.random.default_rng(0).random((3, 256, 256), np.float32)
+    w = antialias_weights(256, 224)
+    np.testing.assert_allclose(w @ x @ w.T, resize(torch.from_numpy(x)[None], 224)[0].numpy(), atol=1e-4)
+
+
+def test_three_levels_and_warm_start():
+    torch = pytest.importorskip("torch")
+    from floodlevel.models import FloodNet
+    from floodlevel.motorbike import from_car, merge, to_three
+
+    assert to_three([0, 1, 2, 3, 4]).tolist() == [0, 1, 2, 2, 2]
+    np.testing.assert_allclose(merge(np.array([[0.1, 0.2, 0.3, 0.3, 0.1]])), [[0.1, 0.2, 0.7]])
+    car = FloodNet("convnext_tiny", pretrained=False).eval()
+    bike = from_car(car, "convnext_tiny").eval()
+    x = torch.rand(1, 3, 64, 64)
+    with torch.inference_mode():
+        five, three = car(x)[0], bike(x)[0]
+    torch.testing.assert_close(three, torch.stack([five[0], five[1], five[2:].mean()]), atol=1e-4, rtol=1e-4)
+
+
+def test_reviewed_bikes_only(tmp_path):
+    pytest.importorskip("torch")
+    from floodlevel.motorbike import load_labels
+
+    (tmp_path / "sources.csv").write_text("file,license,author,page\na.jpg,CC0,An,p\n", "utf-8")
+    (tmp_path / "labels.csv").write_text(
+        "file,kind,x1,y1,x2,y2,level,labeler,review\n" + "".join(
+            f"a.jpg,{k},0,0,9,9,1,x,{r}\n" for k, r in [("xe máy", "4"), ("xe máy", ""), ("xe máy", "skip"),
+                                                       ("ô tô", "1"), ("xe máy", "0")]), "utf-8")
+    df = load_labels(tmp_path)
+    assert df.level.tolist() == [2, 0] and set(df.split) == {split_of("An")}

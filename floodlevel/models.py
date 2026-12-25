@@ -39,13 +39,14 @@ class OrdinalHead(nn.Module):
 
 
 class FloodNet(nn.Module):
-    def __init__(self, backbone: str, head: str = "softmax", pretrained: bool = True):
+    def __init__(self, backbone: str, head: str = "softmax", pretrained: bool = True,
+                 classes: int = NUM_CLASSES):
         super().__init__()
         build, weights = BACKBONES[backbone]
         self.net = build(weights=weights if pretrained else None)
         last = self.net.classifier[-1]
         self.net.classifier[-1] = (
-            OrdinalHead(last.in_features) if head == "ordinal" else nn.Linear(last.in_features, NUM_CLASSES)
+            OrdinalHead(last.in_features, classes) if head == "ordinal" else nn.Linear(last.in_features, classes)
         )
         self.register_buffer("mean", torch.tensor(MEAN).view(1, 3, 1, 1))
         self.register_buffer("std", torch.tensor(STD).view(1, 3, 1, 1))
@@ -60,6 +61,7 @@ class FloodNet(nn.Module):
 
 def load_checkpoint(path, device="cpu") -> tuple[FloodNet, dict]:
     ckpt = torch.load(path, map_location=device, weights_only=True)
-    model = FloodNet(ckpt["config"]["backbone"], ckpt["config"]["head"], pretrained=False)
+    cfg = ckpt["config"]
+    model = FloodNet(cfg["backbone"], cfg["head"], pretrained=False, classes=cfg.get("classes", NUM_CLASSES))
     model.load_state_dict(ckpt["state"])
     return model.to(device).eval(), ckpt

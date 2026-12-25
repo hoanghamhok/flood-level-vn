@@ -37,8 +37,12 @@ Khi đủ chắc để trả lời (64% số ảnh test), mô hình đúng kho�
 
 | | Mô hình đúng | Nếu luôn đoán "mức 1" |
 |---|---|---|
-| Ô tô | 11/13 | 9/13 |
-| Xe máy | 9/18 | 11/18 |
+| Ô tô, 5 mức | 11/13 | 9/13 |
+| Xe máy, 5 mức | 13/18 (trước khi sửa lỗi: 9/18) | 11/18 |
+| Xe máy, gộp 3 mức | 14/18 | 11/18 |
+
+Lỗi đã sửa: app thu nhỏ ảnh khác với lúc train (thẳng về 224 thay vì về 256 rồi 224), làm mô hình đoán khác đi, rõ nhất ở
+xe nhỏ trong ảnh. Điểm trên 505 ảnh test không đổi vì phần chấm đó vốn đã dùng đúng cách.
 
 **Cần bao nhiêu nhãn** (đo trên ô tô, tập val, trung bình 3 lần):
 
@@ -54,11 +58,19 @@ Khi đủ chắc để trả lời (64% số ảnh test), mô hình đúng kho�
 
 ## 4. Việc tiếp theo
 
-1. **Cần người dùng chọn:** xe máy dùng 3 mức hay 5 mức. Đề xuất 3 mức: không ngập, chỉ ngập lốp, từ vành trở lên. Nhãn 5 mức đã duyệt tự chuyển được (mức 2, 3, 4 gộp thành một). Ô tô vẫn giữ 5 mức.
-2. Gom ảnh xe máy ngập, chỉ dùng ảnh được phép và ghi nguồn. Mục tiêu khoảng 800 xe: 600 để train, 200 để kiểm tra. Có thể cần khoảng 650 ảnh, hơn 200 MB. Chưa biết có đủ ảnh hay không.
-3. Gán nhãn nháp, người dùng duyệt trên trang duyệt, theo đợt khoảng 200 xe. Sau mỗi đợt đo lại, điểm ngừng tăng thì dừng.
-4. Train đầu ra riêng cho xe máy, bắt đầu từ mô hình ô tô. Ảnh cùng nơi, cùng trận ngập phải nằm trong cùng một tập.
-5. Sau đó: tự train phần tìm xe, segmentation vùng nước, thử video ngập thật, build Docker.
+**Đã chốt (25/12/2026):** xe máy dùng 3 mức: 0 không ngập, 1 chỉ ngập lốp, 2 từ vành trở lên. Ô tô giữ 5 mức.
+
+1. Gom ảnh: `python -m floodlevel.collect --limit 200`. Chỉ lấy ảnh giấy phép mở trên Wikimedia Commons, có ghi nguồn.
+   Mục tiêu khoảng 800 xe: 600 để train, 200 để kiểm tra. **Có thể không đủ:** mỗi từ khóa về Đông Nam Á chỉ có vài chục
+   đến hơn một trăm ảnh, chưa lọc. Thiếu thì phải tự chụp hoặc tìm nguồn khác.
+2. Người dùng duyệt nhãn: `python -m floodlevel.review --folder data/motorbike`.
+3. Train và chấm trên val: `python -m floodlevel.motorbike`. Sau mỗi đợt đo lại, điểm ngừng tăng thì dừng gom.
+4. Chốt mô hình rồi mới chạy `python -m floodlevel.motorbike --test`, một lần.
+5. Nếu tốt hơn hẳn mô hình ô tô: xuất ONNX và nối vào app. Hai loại xe khác thang mức nên phải kết luận riêng.
+6. Sau đó: tự train phần tìm xe, segmentation vùng nước, thử video ngập thật, build Docker.
+
+Tập train, val, test chia theo tác giả ảnh. Tác giả có trong `data/external` bị loại khi gom, nên 18 xe máy Việt Nam vẫn là
+tập kiểm tra độc lập.
 
 ## 5. Quy ước đã thống nhất
 
@@ -100,7 +112,7 @@ Kiểm tra máy mới đã ổn (cần bản cài đầy đủ):
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-Đủ file mô hình thì 28 test qua. Thiếu thì nhóm test API tự bỏ qua.
+Đủ file mô hình thì 37 test qua. Thiếu thì nhóm test API tự bỏ qua.
 
 ## 7. Lệnh hay dùng
 
@@ -108,5 +120,8 @@ Kiểm tra máy mới đã ổn (cần bản cài đầy đủ):
 |---|---|
 | Web demo, cổng 8000 | `uvicorn floodlevel.server:app --port 8000` |
 | Trang duyệt nhãn, cổng 8001 | `floodlevel.review` |
+| Gom ảnh xe máy | `floodlevel.collect --limit 200` |
+| Duyệt nhãn xe máy | `floodlevel.review --folder data/motorbike` |
+| Train, chấm xe máy | `floodlevel.motorbike` |
 | Chấm lại ảnh Việt Nam | `floodlevel.external` |
 | Đo số nhãn cần thiết | `floodlevel.label_curve` |

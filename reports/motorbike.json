@@ -1,0 +1,22 @@
+{
+  "vietnam": {
+    "n": 18,
+    "counts": [
+      3,
+      11,
+      4
+    ],
+    "always_most_common": 0.6111111111111112,
+    "car_model": {
+      "n": 18,
+      "accuracy": 0.7777777777777778,
+      "macro_f1": 0.7999999999999999,
+      "mae": 0.2222222222222222,
+      "qwk": 0.7446808510638298,
+      "within_one": 1.0,
+      "under_rate": 0.05555555555555555,
+      "severe_under_rate": 0.0,
+      "missed_danger": 0.25
+    }
+  }
+}

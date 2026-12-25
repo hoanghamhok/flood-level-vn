@@ -10,14 +10,14 @@ def expected_calibration_error(conf, correct, bins: int = 10) -> float:
                      for b in range(bins) if (which == b).any()))
 
 
-def summarize(y, pred, prob=None) -> dict:
+def summarize(y, pred, prob=None, classes: int = 5) -> dict:
     y, pred = np.asarray(y), np.asarray(pred)
     out = dict(
         n=len(y),
         accuracy=float((y == pred).mean()),
-        macro_f1=float(f1_score(y, pred, average="macro", labels=range(5), zero_division=0)),
+        macro_f1=float(f1_score(y, pred, average="macro", labels=range(classes), zero_division=0)),
         mae=float(np.abs(y - pred).mean()),
-        qwk=float(cohen_kappa_score(y, pred, weights="quadratic", labels=range(5))),
+        qwk=float(cohen_kappa_score(y, pred, weights="quadratic", labels=range(classes))),
         within_one=float((np.abs(y - pred) <= 1).mean()),
         under_rate=float((pred < y).mean()),
         severe_under_rate=float((pred <= y - 2).mean()),

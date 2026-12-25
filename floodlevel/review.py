@@ -1,8 +1,12 @@
-"""Trang duyệt nhãn ảnh Việt Nam, chỉ mở trên máy này:  python -m floodlevel.review
+"""Trang duyệt nhãn, chỉ mở trên máy này.
+
+python -m floodlevel.review                          ảnh Việt Nam
+python -m floodlevel.review --folder data/motorbike  ảnh xe máy mới gom
 
 Quyết định của người duyệt nằm ở cột `review` trong labels.csv: 0-4, "skip" (không thấy rõ) hoặc trống (chưa duyệt).
 Cột `level` là nhãn nháp ban đầu và không bao giờ bị sửa.
 """
+import argparse
 import csv
 import os
 import threading
@@ -65,4 +69,6 @@ def create_app(folder: Path = EXT) -> FastAPI:
 
 
 if __name__ == "__main__":
-    uvicorn.run(create_app(), host="127.0.0.1", port=8001)
+    p = argparse.ArgumentParser()
+    p.add_argument("--folder", type=Path, default=EXT)
+    uvicorn.run(create_app(p.parse_args().folder.resolve()), host="127.0.0.1", port=8001)

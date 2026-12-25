@@ -1,0 +1,139 @@
+"""Phân mức ngập cho xe máy, 3 mức: 0 không ngập, 1 chỉ ngập lốp, 2 từ vành trở lên.
+
+python -m floodlevel.motorbike           train từ mô hình ô tô, chấm trên val
+python -m floodlevel.motorbike --test    chấm mô hình đã train trên test và ảnh Việt Nam
+
+Chỉ dùng nhãn đã được người duyệt. Ảnh Việt Nam trong data/external không bao giờ được dùng để train.
+"""
+import argparse
+import json
+import sys
+
+import cv2
+import numpy as np
+import pandas as pd
+import torch
+
+from .augment import augment
+from .collect import OUT, split_of
+from .external import EXT
+from .metrics import summarize
+from .models import FloodNet, load_checkpoint
+from .paths import MODELS, REPORTS
+from .prepare import SIZE as CACHE
+from .train import Trainer, predict, seed_all
+
+LEVELS, SIZE, BATCH = 3, 224, 32
+CAR = "convnext_tiny-softmax-split-s0"
+MODEL, REPORT = MODELS / "motorbike.pt", REPORTS / "motorbike.json"
+MIN_TRAIN = 100
+
+
+def to_three(level):
+    """Nhãn 5 mức cũ -> 3 mức: mức 2, 3, 4 gộp thành một."""
+    return np.minimum(np.asarray(level, dtype=int), LEVELS - 1)
+
+
+def merge(prob: np.ndarray) -> np.ndarray:
+    """Xác suất 5 mức của mô hình ô tô -> 3 mức."""
+    return np.column_stack([prob[:, 0], prob[:, 1], prob[:, 2:].sum(1)])
+
+
+def load_labels(folder) -> pd.DataFrame:
+    """Các xe máy đã duyệt, kèm mức và tập."""
+    df = pd.read_csv(folder / "labels.csv", dtype={"review": str})
+    df = df[(df.kind == "xe máy") & df.review.isin(list("01234"))]
+    author = pd.read_csv(folder / "sources.csv").set_index("file").author
+    split = df.file.map(author).map(split_of)
+    return df.assign(level=to_three(df.review.astype(int)), split=split).reset_index(drop=True)
+
+
+def load_crops(df: pd.DataFrame, folder) -> torch.Tensor:
+    out = []
+    for r in df.itertuples():
+        img = cv2.imdecode(np.fromfile(folder / "images" / r.file, np.uint8), cv2.IMREAD_COLOR)
+        crop = cv2.resize(img[r.y1 : r.y2, r.x1 : r.x2], (CACHE, CACHE), interpolation=cv2.INTER_AREA)
+        out.append(cv2.cvtColor(crop, cv2.COLOR_BGR2RGB))
+    return torch.from_numpy(np.stack(out)).permute(0, 3, 1, 2).contiguous()
+
+
+def from_car(car: FloodNet, backbone: str) -> FloodNet:
+    """Giữ toàn bộ thân mạng; đầu ra mới bắt đầu từ các dòng tương ứng của đầu ra ô tô."""
+    old = car.net.classifier[-1]
+    model = FloodNet(backbone, "softmax", pretrained=False, classes=LEVELS)
+    state = {k: v for k, v in car.state_dict().items() if not k.startswith("net.classifier.2.")}
+    model.load_state_dict(state, strict=False)
+    new = model.net.classifier[-1]
+    with torch.no_grad():
+        for a, b in ((new.weight, old.weight), (new.bias, old.bias)):
+            a.copy_(torch.cat([b[:2], b[2:].mean(0, keepdim=True)]))
+    return model
+
+
+def train(model, x, y, epochs: int, lr: float, batch: int = BATCH) -> None:
+    batch = min(batch, len(x))
+    steps = len(x) // batch
+    total = max(1, epochs * steps)
+    trainer = Trainer(model, y, lr, total, max(1, total // 10), 0.05, LEVELS)
+    model.train()
+    for _ in range(epochs):
+        for idx in torch.randperm(len(x), device=x.device)[: steps * batch].split(batch):
+            trainer.step(augment(x[idx].float() / 255, SIZE), y[idx])
+
+
+def compare(df, folder, car, bike, dev) -> dict:
+    """Mô hình xe máy so với mô hình ô tô gộp mức và so với luôn đoán mức hay gặp nhất."""
+    if not len(df):
+        return dict(n=0)
+    x, y = load_crops(df, folder).to(dev), df.level.values
+    out = dict(n=len(y), counts=np.bincount(y, minlength=LEVELS).tolist(),
+               always_most_common=float(np.bincount(y).max() / len(y)),
+               car_model=summarize(y, merge(predict(car, x, SIZE)).argmax(1), classes=LEVELS))
+    if bike is not None:
+        out["motorbike_model"] = summarize(y, predict(bike, x, SIZE).argmax(1), classes=LEVELS)
+    return out
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser()
+    p.add_argument("--test", action="store_true", help="chấm trên test, chỉ chạy sau khi đã chốt mô hình")
+    p.add_argument("--epochs", type=int, default=20)
+    p.add_argument("--lr", type=float, default=5e-5)
+    p.add_argument("--seed", type=int, default=0)
+    a = p.parse_args(argv)
+    dev = "cuda" if torch.cuda.is_available() else "cpu"
+    car, ckpt = load_checkpoint(MODELS / f"{CAR}.pt", dev)
+    report = json.loads(REPORT.read_text("utf-8")) if REPORT.exists() else {}
+
+    if a.test:
+        bike = load_checkpoint(MODEL, dev)[0] if MODEL.exists() else None
+        report["vietnam"] = compare(load_labels(EXT), EXT, car, bike, dev)
+        if bike is not None and (OUT / "labels.csv").exists():
+            df = load_labels(OUT)
+            report["test"] = compare(df[df.split == "test"], OUT, car, bike, dev)
+    else:
+        if not (OUT / "labels.csv").exists():
+            print("Chưa có ảnh xe máy. Chạy: python -m floodlevel.collect")
+            return 1
+        df = load_labels(OUT)
+        print(pd.crosstab(df.split, df.level).to_string())
+        tr, va = df[df.split == "train"], df[df.split == "val"]
+        if len(tr) < MIN_TRAIN or tr.level.nunique() < LEVELS or not len(va):
+            print(f"Chưa đủ nhãn: cần ít nhất {MIN_TRAIN} xe train đủ 3 mức và có xe val. Hãy gom và duyệt thêm.")
+            return 1
+        seed_all(a.seed)
+        bike = from_car(car, ckpt["config"]["backbone"]).to(dev)
+        train(bike, load_crops(tr, OUT).to(dev), torch.tensor(tr.level.values, device=dev), a.epochs, a.lr)
+        config = dict(backbone=ckpt["config"]["backbone"], head="softmax", classes=LEVELS, size=SIZE, start=CAR,
+                      **vars(a))
+        torch.save(dict(state={k: v.cpu() for k, v in bike.state_dict().items()}, config=config), MODEL)
+        # Mô hình mới thì điểm test cũ không còn đúng.
+        report = dict(config=config, train=len(tr), val=compare(va, OUT, car, bike, dev))
+    REPORT.write_text(json.dumps(report, indent=2, ensure_ascii=False), "utf-8")
+    print(json.dumps(report, indent=2, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.exit(main())

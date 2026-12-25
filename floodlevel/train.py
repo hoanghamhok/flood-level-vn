@@ -50,7 +50,7 @@ def load_split(df, images, column: str, split: str, device):
 class Trainer:
     """Tối ưu hóa dùng chung cho mọi thí nghiệm: AdamW, warmup rồi giảm theo cosine, AMP, cắt gradient."""
 
-    def __init__(self, model, ytr, lr: float, total: int, warm: int, smoothing: float):
+    def __init__(self, model, ytr, lr: float, total: int, warm: int, smoothing: float, classes: int = 5):
         head = list(model.net.classifier.parameters())
         head_ids = {id(p) for p in head}
         body = [p for p in model.parameters() if id(p) not in head_ids]
@@ -59,7 +59,7 @@ class Trainer:
         self.sched = torch.optim.lr_scheduler.LambdaLR(
             self.opt, lambda s: min(1, (s + 1) / warm) * 0.5 * (1 + math.cos(math.pi * min(1, s / total))))
         self.scaler = torch.amp.GradScaler("cuda", enabled=self.cuda)
-        counts = torch.bincount(ytr, minlength=5).float().clamp(min=1)
+        counts = torch.bincount(ytr, minlength=classes).float().clamp(min=1)
         self.weight = (counts.mean() / counts).sqrt()
 
     def step(self, x, y) -> float:
