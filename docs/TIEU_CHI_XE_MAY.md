@@ -31,3 +31,20 @@ Không chỉnh gì theo kết quả test.
 
 - Nhãn do Claude gán khi xem ảnh, chưa có người duyệt. Điểm số là mức khớp với nhãn đó.
 - Val vừa dùng để chọn cấu hình vừa dùng để xét đạt, nên điểm val hơi lạc quan. Vì vậy cần thêm tập test.
+
+## Bộ dữ liệu đã khóa trước khi train (26/12/2026)
+
+Số xe dùng được theo mức 0/1/2, nhãn do Claude gán:
+
+| Tập | Mức 0 | Mức 1 | Mức 2 | Số nhóm trận ngập theo mức |
+|---|---|---|---|---|
+| train | 92 | 62 | 43 | 37 / 19 / 15 |
+| val | 20 | 11 | 15 | 9 / 9 / 11 |
+| test | 23 | 10 | 15 | 9 / 9 / 4 |
+
+- SHA-256 (16 ký tự đầu): `claude_labels.csv` 48baed274af9e67a, `splits.csv` 10b4a87cccb271b9.
+- 131 xe chụp ở Philippines chỉ nằm trong train, vì gần như của một người. Bỏ các ảnh Philippines chụp cách ảnh test cũ
+  không quá 14 ngày. Vài ảnh test cũ (hầu hết mức 0) vẫn cùng người chụp với train nhưng khác trận.
+- Trận ngập mới có xe mức 1 hoặc 2 được chia cho val và test để cân số xe từng mức, làm trước khi train.
+- Ảnh cũ giữ nguyên tập. Trận lụt Malaysia tháng 12/2021 có ảnh ở cả train và test, khác thị trấn.
+- Lụt Sumatra cuối tháng 11/2025 có ảnh ở cả train (Aceh Tamiang) và val (Padang Pariaman), khác tỉnh.
