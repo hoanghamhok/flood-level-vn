@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Duyệt nhãn mức ngập</title>
+<style>
+:root{--bg:#f3f7f8;--card:#fff;--ink:#17242b;--soft:#5b6b73;--line:#d5dfe3;--water:#1b6f8a;--fill:#8cc3d6;--pick:#e3f1f6;--bad:#a3341f}
+@media (prefers-color-scheme:dark){:root{--bg:#0f181c;--card:#172329;--ink:#e6eef1;--soft:#9db0b9;--line:#2c3c44;--water:#6cc0dc;--fill:#2f7690;--pick:#1d3640;--bad:#ff9d87}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,sans-serif}
+main{max-width:1120px;margin:0 auto;padding:20px 16px 40px}
+header{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:baseline;justify-content:space-between}
+h1{font-size:1.5rem;margin:0}
+h2{font-size:1.15rem;margin:0 0 4px}
+p{margin:0}
+.soft{color:var(--soft);font-size:.92rem}
+.dots{display:flex;flex-wrap:wrap;gap:5px;margin:14px 0 18px}
+.dots button{width:28px;height:28px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--soft);font:600 .78rem/1 inherit;font-family:inherit;padding:0;cursor:pointer}
+.dots .done{background:var(--water);border-color:var(--water);color:var(--bg)}
+.dots [aria-current=true]{outline:3px solid var(--ink);outline-offset:1px}
+.grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:24px;align-items:start}
+canvas{display:block;width:100%;height:auto;border-radius:10px;background:var(--line)}
+#full{margin-top:10px}
+.opts{display:grid;gap:8px;margin:12px 0}
+.opt{display:grid;grid-template-columns:64px 1fr auto;gap:12px;align-items:center;width:100%;text-align:left;padding:8px 12px;background:var(--card);color:var(--ink);border:2px solid var(--line);border-radius:10px;font:inherit;cursor:pointer}
+.opt:hover{border-color:var(--water)}
+.opt[aria-pressed=true]{border-color:var(--water);background:var(--pick)}
+.opt b{display:block}
+.opt svg{display:block;width:64px;height:48px}
+.tag{font-size:.8rem;color:var(--soft);border:1px solid var(--line);border-radius:6px;padding:1px 7px}
+.nav{display:flex;gap:8px;flex-wrap:wrap}
+.btn{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:9px 14px;font:inherit;font-weight:600;cursor:pointer}
+.btn:disabled{opacity:.45;cursor:default}
+button:focus-visible{outline:3px solid var(--water);outline-offset:2px}
+#status{min-height:1.5em;margin:10px 0;font-size:.95rem}
+#status.err{color:var(--bad);font-weight:600}
+kbd{font:inherit;font-size:.85em;border:1px solid var(--line);border-radius:4px;padding:0 5px;background:var(--card)}
+@media (max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}.keys{display:none}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Duyệt nhãn mức ngập</h1><p id="progress" class="soft"></p></header>
+<nav class="dots" id="dots" aria-label="Danh sách xe"></nav>
+<div class="grid">
+  <section>
+    <canvas id="crop" role="img" aria-label="Xe cần duyệt, phóng to"></canvas>
+    <canvas id="full" role="img" aria-label="Cả bức ảnh, xe cần duyệt nằm trong khung"></canvas>
+  </section>
+  <section>
+    <h2 id="title"></h2>
+    <p class="soft">Nhìn mực nước quanh chiếc xe trong khung, bỏ qua chỗ nước bắn. Phân vân giữa hai mức thì chọn mức cao hơn.</p>
+    <div class="opts" id="opts"></div>
+    <p id="status" role="status"></p>
+    <div class="nav"><button class="btn" id="prev">Xe trước</button><button class="btn" id="next">Xe sau</button><button class="btn" id="clear">Bỏ chọn</button></div>
+    <p class="soft keys" style="margin-top:12px">Phím tắt: <kbd>0</kbd>–<kbd>4</kbd> chọn mức, <kbd>X</kbd> không thấy rõ, <kbd>←</kbd> <kbd>→</kbd> chuyển xe.</p>
+  </section>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const TEXT={
+ "xe máy":["Không có nước đọng, đường chỉ ướt","Chỉ ngập phần lốp, chưa tới vành","Từ vành đến dưới trục bánh","Từ trục bánh đến dưới đỉnh bánh","Từ đỉnh bánh trở lên"],
+ "ô tô":["Không có nước đọng","Nước chạm phần dưới lốp","Ngập phần lớn bánh, tới gầm hoặc cản","Tới nắp ca-pô","Tới cửa kính hoặc cao hơn"]};
+// Chiều cao mặt nước trong hình minh họa (khung 64 x 48, y tính từ trên xuống).
+const WATER={"xe máy":[48,41,31,16,3],"ô tô":[48,41,34,24,14]};
+const ART={
+ "xe máy":'<circle cx="32" cy="25" r="20" fill="none" stroke="currentColor" stroke-width="5"/><circle cx="32" cy="25" r="13" fill="none" stroke="currentColor"/><path d="M32 12v26M19 25h26" stroke="currentColor"/><circle cx="32" cy="25" r="3" fill="currentColor"/>',
+ "ô tô":'<path d="M4 38V27l12-3 8-12h20l8 12 8 3v11z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 24h28" stroke="currentColor"/><circle cx="17" cy="38" r="6.5" fill="var(--card)" stroke="currentColor" stroke-width="3"/><circle cx="47" cy="38" r="6.5" fill="var(--card)" stroke="currentColor" stroke-width="3"/>'};
+const art=(kind,l)=>`<svg viewBox="0 0 64 48" aria-hidden="true">${ART[kind]}<rect y="${WATER[kind][l]}" width="64" height="48" fill="var(--fill)" opacity=".72"/></svg>`;
+let items=[],at=0,busy=false,token=0;
+
+function say(text,err){$("status").textContent=text;$("status").className=err?"err":""}
+function draw(it){
+  const mine=++token,img=new Image();
+  for(const id of ["crop","full"])$(id).getContext("2d").clearRect(0,0,$(id).width,$(id).height);
+  img.onerror=()=>{if(mine===token)say("Không mở được ảnh "+it.file+".",true)};
+  img.onload=()=>{
+    if(mine!==token)return;
+    const [x1,y1,x2,y2]=[it.x1,it.y1,it.x2,it.y2].map(Number),w=x2-x1,h=y2-y1,m=.3*Math.max(w,h);
+    const a=Math.max(0,x1-m),b=Math.max(0,y1-m),c=Math.min(img.width,x2+m),d=Math.min(img.height,y2+m);
+    const frame=(cv,sx,sy,sw,sh)=>{
+      const k=Math.min(900/sw,620/sh),g=cv.getContext("2d");cv.width=sw*k;cv.height=sh*k;
+      g.imageSmoothingQuality="high";g.drawImage(img,sx,sy,sw,sh,0,0,cv.width,cv.height);
+      for(const [col,lw] of [["#000",6],["#ffd84a",3]]){g.strokeStyle=col;g.lineWidth=lw;g.strokeRect((x1-sx)*k,(y1-sy)*k,w*k,h*k)}};
+    frame($("crop"),a,b,c-a,d-b);frame($("full"),0,0,img.width,img.height)};
+  img.src="/images/"+encodeURIComponent(it.file);
+}
+function render(){
+  const it=items[at],done=items.filter(i=>i.review!=="").length;
+  $("progress").textContent=`Đã duyệt ${done}/${items.length} xe`;
+  $("dots").replaceChildren(...items.map((i,n)=>{const b=document.createElement("button");
+    b.textContent=n+1;b.className=i.review!==""?"done":"";b.setAttribute("aria-current",n===at);
+    b.setAttribute("aria-label",`Xe ${n+1}, ${i.review!==""?"đã duyệt":"chưa duyệt"}`);b.onclick=()=>go(n);return b}));
+  $("title").textContent=`Xe ${at+1}: ${it.kind}`;
+  const opt=(v,title,text,pic)=>{const b=document.createElement("button");b.className="opt";
+    b.setAttribute("aria-pressed",it.review===v);
+    b.innerHTML=`${pic}<span><b>${title}</b><span class="soft">${text}</span></span>${it.level===v?'<span class="tag">nhãn nháp</span>':"<span></span>"}`;
+    b.onclick=()=>save(v);return b};
+  $("opts").replaceChildren(...TEXT[it.kind].map((t,l)=>opt(String(l),"Mức "+l,t,art(it.kind,l))),
+    opt("skip","Không thấy rõ","Không thấy bánh xe hoặc mặt nước, hay ảnh quá mờ",'<svg viewBox="0 0 64 48" aria-hidden="true"><text x="32" y="35" text-anchor="middle" font-size="30" font-weight="700" fill="currentColor">?</text></svg>'));
+  $("prev").disabled=at===0;$("next").disabled=at===items.length-1;$("clear").disabled=it.review==="";
+}
+function go(n){if(n<0||n>=items.length)return;at=n;say("");render();draw(items[at])}
+async function save(v){
+  if(busy)return;busy=true;const n=at;
+  try{
+    const r=await fetch("/items/"+n,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({review:v})});
+    if(!r.ok)throw 0;
+    items[n]=await r.json();
+    const order=[...items.keys()].map(i=>(n+1+i)%items.length),left=order.find(i=>items[i].review==="");
+    if(v===""){render();say(`Đã bỏ chọn xe ${n+1}.`)}
+    else if(left===undefined){render();say("Xong! Bạn đã duyệt hết. Bấm vào số ở trên nếu muốn xem lại.")}
+    else{go(left);say(`Đã lưu xe ${n+1}: ${v==="skip"?"không thấy rõ":"mức "+v}.`)}
+  }catch{say("Chưa lưu được. Kiểm tra cửa sổ chạy trang này còn mở không, rồi bấm lại.",true)}
+  busy=false;
+}
+$("prev").onclick=()=>go(at-1);$("next").onclick=()=>go(at+1);$("clear").onclick=()=>save("");
+addEventListener("keydown",e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey||e.repeat||!items.length)return;
+  if("01234".includes(e.key)&&e.key)save(e.key);
+  else if(e.key.toLowerCase()==="x")save("skip");
+  else if(e.key==="ArrowLeft")go(at-1);
+  else if(e.key==="ArrowRight")go(at+1)});
+fetch("/items").then(r=>r.json()).then(d=>{items=d;const n=d.findIndex(i=>i.review==="");go(n<0?0:n)})
+  .catch(()=>say("Không đọc được danh sách nhãn.",true));
+</script>
+</body>
+</html>
