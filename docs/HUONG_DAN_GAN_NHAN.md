@@ -26,5 +26,8 @@ riêng cho hai loại xe, hoặc quy cả hai về cùng một thang độ sâu.
 
 ## Ảnh Việt Nam đang có
 
-`data/external/labels.csv` có 31 xe trong 15 ảnh ở Hà Nội và TP.HCM. Đây là **nhãn nháp do Claude gán** từ ảnh cắt nhỏ,
-chưa có người kiểm tra. Khi sửa xong một dòng, đổi cột `labeler` thành tên bạn.
+`data/external/labels.csv` có 31 xe trong 15 ảnh ở Hà Nội và TP.HCM. Cột `level` là **nhãn nháp do Claude gán**,
+cột `review` là nhãn một người đã duyệt (đủ 31 xe, 25/12/2026). Hai bên lệch nhau một mức ở 12 xe.
+
+Để duyệt, chạy `python -m floodlevel.review` rồi mở <http://localhost:8001>. Lựa chọn được lưu ngay vào cột `review`;
+nhãn nháp ở cột `level` được giữ nguyên để so sánh. Duyệt xong, chạy `python -m floodlevel.external` để chấm lại.

@@ -3,6 +3,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from floodlevel.external import final_labels
 from floodlevel.metrics import expected_calibration_error, group_bootstrap, summarize
 from floodlevel.pipeline import (
     SUPPORTED,
@@ -22,6 +23,13 @@ def test_parse_name():
     assert parse_name("car2-17-Level4") == ("car2-17", 4)
     with pytest.raises(ValueError):
         parse_name("abc")
+
+
+def test_reviewed_labels_win_over_drafts():
+    df = pd.DataFrame(dict(level=[2, 1, 3, 0], review=["4", None, "skip", "0"]))
+    out = final_labels(df)
+    assert out.level.tolist() == [4, 1, 0] and out.reviewed.tolist() == [True, False, True]
+    assert final_labels(df[["level"]]).level.tolist() == [2, 1, 3, 0]
 
 
 def test_grouped_split_never_leaks():
