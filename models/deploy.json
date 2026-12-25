@@ -1,0 +1,9 @@
+{
+  "version": "convnext_tiny-softmax-split-s0",
+  "classifier": "flood_fp32.onnx",
+  "detector": "yolox_s.onnx",
+  "size": 224,
+  "temperature": 1.2098589862483125,
+  "min_confidence": 0.8,
+  "under_cost": 2.0
+}
