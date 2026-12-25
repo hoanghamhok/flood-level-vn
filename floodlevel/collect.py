@@ -28,11 +28,16 @@ from .prepare import dhash
 
 OUT = ROOT / "data" / "motorbike"
 API = "https://commons.wikimedia.org/w/api.php"
-AGENT = "flood-level-vn/0.1 (https://github.com/hoanghamhok/flood-level-vn)"
+AGENT = "flood-photo-collector/0.1 (python-urllib)"  # tên chung, không kèm thông tin cá nhân
 MOTORBIKE = 3  # mã lớp COCO
 MIN_SCORE, MIN_SIDE, MAX_PER_PHOTO, MAX_BITS = 0.5, 60, 6, 20
+# deepcat tìm theo thể loại ảnh (gồm thể loại con), ít lạc đề hơn tìm chữ "flood" trong phần mô tả.
 QUERIES = [
-    "flood motorcycle", "flood motorbike", "flooded street motorcycle", "flood scooter", "banjir motor",
+    'motorcycle deepcat:"Floods by country"', 'motorbike deepcat:"Floods by country"',
+    'street deepcat:"Floods in Vietnam"', 'street deepcat:"Floods in Thailand"',
+    'street deepcat:"Floods in Indonesia"', 'street deepcat:"Floods in India"',
+    'street deepcat:"Floods in Bangladesh"', 'deepcat:"Floods in Malaysia"',
+    'flood motorcycle -"flood control"', "flood motorbike", "flooded street motorcycle", "flood scooter", "banjir motor",
     "ngập xe máy", "ngập đường", "flood street Vietnam", "flood Hanoi", "flood Ho Chi Minh City", "flood Saigon",
     "flood Hue", "flood Hoi An", "flood street Thailand", "flood Bangkok", "น้ำท่วม ถนน", "banjir jalan",
     "flood Jakarta", "banjir Semarang", "banjir Malaysia", "flood street Philippines", "flood Manila", "baha kalsada",
@@ -70,6 +75,17 @@ def get(url: str, tries: int = 4) -> bytes:
     raise AssertionError
 
 
+def ask(url: str, fetch=get, tries: int = 6) -> dict:
+    """Gọi API. Khi quá tải, Wikimedia vẫn trả HTTP 200 kèm "error", nên phải tự chờ rồi thử lại."""
+    for attempt in range(tries):
+        data = json.loads(fetch(url))
+        if "error" not in data:
+            return data
+        if attempt < tries - 1:
+            time.sleep(5 * (attempt + 1))
+    raise OSError(f"API báo lỗi: {data['error'].get('code')}")
+
+
 def parse_page(page: dict) -> dict | None:
     """Rút thông tin cần dùng từ một kết quả của API; None nếu không được phép dùng hoặc quá nhỏ."""
     info = (page.get("imageinfo") or [{}])[0]
@@ -90,7 +106,7 @@ def search(query: str, most: int, fetch=get):
                   iiextmetadatafilter="LicenseShortName|Artist")
     seen = 0
     while seen < most:
-        data = json.loads(fetch(f"{API}?{urllib.parse.urlencode(params)}"))
+        data = ask(f"{API}?{urllib.parse.urlencode(params)}", fetch)
         pages = sorted(data.get("query", {}).get("pages", []), key=lambda p: p.get("index", 0))
         for p in pages:
             yield str(p["pageid"]), parse_page(p)

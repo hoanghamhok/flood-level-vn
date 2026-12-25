@@ -40,6 +40,15 @@ def test_search_follows_pages():
     assert [k for k, _ in search("q", 10, fetch)] == ["1", "2"] and "gsroffset=1" in urls[1]
 
 
+def test_search_retries_when_api_is_busy(monkeypatch):
+    monkeypatch.setattr(collect.time, "sleep", lambda s: None)
+    busy = {"error": {"code": "cirrussearch-too-busy-error"}}
+    replies = iter([busy, busy, {"query": {"pages": [page(1)]}}])
+    assert [k for k, _ in search("q", 10, lambda url: json.dumps(next(replies)).encode())] == ["1"]
+    with pytest.raises(OSError, match="too-busy"):
+        list(search("q", 10, lambda url: json.dumps(busy).encode()))
+
+
 class FakePipe:
     """Mỗi ảnh có một xe máy lớn ở giữa và một xe máy quá nhỏ."""
 

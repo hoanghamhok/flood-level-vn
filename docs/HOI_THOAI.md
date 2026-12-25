@@ -112,7 +112,7 @@ Kiểm tra máy mới đã ổn (cần bản cài đầy đủ):
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-Đủ file mô hình thì 37 test qua. Thiếu thì nhóm test API tự bỏ qua.
+Đủ file mô hình thì 38 test qua. Thiếu thì nhóm test API tự bỏ qua.
 
 ## 7. Lệnh hay dùng
 
