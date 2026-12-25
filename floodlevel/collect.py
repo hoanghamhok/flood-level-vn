@@ -30,6 +30,7 @@ OUT = ROOT / "data" / "motorbike"
 API = "https://commons.wikimedia.org/w/api.php"
 AGENT = "flood-photo-collector/0.1 (python-urllib)"  # tên chung, không kèm thông tin cá nhân
 MOTORBIKE = 3  # mã lớp COCO
+MAX_WAIT = 60
 MIN_SCORE, MIN_SIDE, MAX_PER_PHOTO, MAX_BITS = 0.5, 60, 6, 20
 # deepcat tìm theo thể loại ảnh (gồm thể loại con), ít lạc đề hơn tìm chữ "flood" trong phần mô tả.
 QUERIES = [
@@ -67,7 +68,10 @@ def get(url: str, tries: int = 4) -> bytes:
             if e.code not in (429, 500, 502, 503) or attempt == tries - 1:
                 raise
             wait = e.headers.get("Retry-After") or ""
-            time.sleep(int(wait) if wait.isdigit() else 5 * (attempt + 1))
+            wait = int(wait) if wait.isdigit() else 5 * (attempt + 1)
+            if wait > MAX_WAIT:  # máy chủ bắt chờ lâu: bỏ ảnh này, lần chạy sau thử lại
+                raise
+            time.sleep(wait)
         except OSError:
             if attempt == tries - 1:
                 raise
@@ -86,6 +90,19 @@ def ask(url: str, fetch=get, tries: int = 6) -> dict:
     raise OSError(f"API báo lỗi: {data['error'].get('code')}")
 
 
+def thumb(info: dict) -> str | None:
+    """Đường dẫn ảnh thu nhỏ. Ảnh gốc không quá 1280 thì API trả thẳng ảnh gốc, mà Wikimedia chặn tải ảnh gốc
+    hàng loạt và yêu cầu dùng các cỡ chuẩn, nên tự chọn cỡ 960 hoặc 500."""
+    url = info["thumburl"].split("?")[0]
+    if "/thumb/" in url or "upload.wikimedia.org/wikipedia/commons/" not in url:
+        return url
+    size = next((s for s in (960, 500) if s < info["width"]), None)
+    if size is None:
+        return None
+    path = url.split("/wikipedia/commons/")[1]
+    return f"https://thumb.wikimedia.org/wikipedia/commons/thumb/{path}/{size}px-{path.rsplit('/', 1)[-1]}"
+
+
 def parse_page(page: dict) -> dict | None:
     """Rút thông tin cần dùng từ một kết quả của API; None nếu không được phép dùng hoặc quá nhỏ."""
     info = (page.get("imageinfo") or [{}])[0]
@@ -94,7 +111,10 @@ def parse_page(page: dict) -> dict | None:
         return None
     if not allowed(meta.get("LicenseShortName", "")) or not meta.get("Artist"):
         return None
-    return dict(id=str(page["pageid"]), url=info["thumburl"], page=info["descriptionurl"],
+    url = thumb(info)
+    if url is None:
+        return None
+    return dict(id=str(page["pageid"]), url=url, page=info["descriptionurl"],
                 license=meta["LicenseShortName"], author=meta["Artist"])
 
 
