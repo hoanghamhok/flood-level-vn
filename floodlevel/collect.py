@@ -38,8 +38,9 @@ QUERIES = [
     'street deepcat:"Floods in Vietnam"', 'street deepcat:"Floods in Thailand"',
     'street deepcat:"Floods in Indonesia"', 'street deepcat:"Floods in India"',
     'street deepcat:"Floods in Bangladesh"', 'deepcat:"Floods in Malaysia"',
-    'flood motorcycle -"flood control"', "flood motorbike", "flooded street motorcycle", "flood scooter", "banjir motor",
-    "ngập xe máy", "ngập đường", "flood street Vietnam", "flood Hanoi", "flood Ho Chi Minh City", "flood Saigon",
+    'flood motorcycle -"flood control"', "flood motorbike", "flooded street motorcycle", "flood scooter",
+    "banjir motor", "ngập xe máy", "ngập đường", "flood street Vietnam", "flood Hanoi", "flood Ho Chi Minh City",
+    "flood Saigon",
     "flood Hue", "flood Hoi An", "flood street Thailand", "flood Bangkok", "น้ำท่วม ถนน", "banjir jalan",
     "flood Jakarta", "banjir Semarang", "banjir Malaysia", "flood street Philippines", "flood Manila", "baha kalsada",
     "flood street India", "waterlogging", "flood Mumbai", "flood Chennai", "flood Kerala", "flood Dhaka",
@@ -175,8 +176,11 @@ class Collector:
         self.seen_file = out / "seen.txt"
         self.seen = set(self.seen_file.read_text("utf-8").split()) if self.seen_file.exists() else set()
         self.blocked = {r["author"] for r in read_csv(external / "sources.csv")}
-        self.hashes = [hash_file(p) for d in (external / "images", self.images) if d.exists()
-                       for p in sorted(d.iterdir())]
+        # Ảnh chưa có dòng nhãn là ảnh ghi dở khi bị ngắt: bỏ qua để lần này làm lại.
+        done = {r["file"] for r in read_csv(out / "labels.csv")}
+        ready = [p for p in sorted(self.images.iterdir()) if p.name in done]
+        outside = sorted((external / "images").iterdir()) if (external / "images").exists() else []
+        self.hashes = [hash_file(p) for p in outside + ready]
         self.bytes = 0
 
     def duplicate(self, h: np.ndarray) -> bool:
@@ -188,6 +192,10 @@ class Collector:
             return 0
         data = self.fetch(item["url"])
         self.bytes += len(data)
+        return self.keep(item, data)
+
+    def keep(self, item: dict, data: bytes) -> int:
+        """Lưu ảnh đã tải nếu có xe máy dùng được. Dòng nhãn được ghi sau cùng, nên có nhãn nghĩa là đã ghi đủ."""
         img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
         if img is None:
             return 0
@@ -198,17 +206,22 @@ class Collector:
         boxes = [] if self.duplicate(h) else find_bikes(self.pipe.detector, img)
         if not boxes:
             return 0
-        name = f"commons_{item['id']}.jpg"
+        name = item.get("file") or f"commons_{item['id']}.jpg"
         cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 90])[1].tofile(self.images / name)
         self.hashes.append(h)
         # Nhãn nháp của mô hình ô tô hay báo thấp với xe máy, nên trang duyệt không hiện nó ra.
         levels = self.pipe.classify([img[y1:y2, x1:x2] for x1, y1, x2, y2 in boxes]).argmax(1).clip(max=2)
-        append_csv(self.out / "sources.csv", SOURCE_FIELDS,
-                   [dict(file=name, **{k: item[k] for k in SOURCE_FIELDS[1:]})])
+        self.note("sources.csv", SOURCE_FIELDS, dict(item, file=name))
         append_csv(self.out / "labels.csv", LABEL_FIELDS,
                    [dict(zip(LABEL_FIELDS, [name, "xe máy", *b, int(lv), "model-draft", ""], strict=True))
                     for b, lv in zip(boxes, levels, strict=True)])
         return len(boxes)
+
+    def note(self, table: str, fields: list[str], row: dict) -> None:
+        """Ghi một dòng cho ảnh, trừ khi đã có từ lần chạy bị ngắt."""
+        path = self.out / table
+        if all(r["file"] != row["file"] for r in read_csv(path)):
+            append_csv(path, fields, [{k: row[k] for k in fields}])
 
     def run(self, limit: int, per_query: int = 300, queries=QUERIES) -> int:
         bikes = 0

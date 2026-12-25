@@ -3,8 +3,9 @@
 python -m floodlevel.motorbike           train từ mô hình ô tô, chấm trên val
 python -m floodlevel.motorbike --test    chấm mô hình đã train trên test và ảnh Việt Nam
 
-Nhãn người duyệt (cột `review`) luôn được ưu tiên. Xe chưa ai duyệt thì dùng nhãn trong claude_labels.csv nếu có; báo cáo
-ghi rõ số nhãn mỗi nguồn. Không bao giờ dùng dự đoán của mô hình (cột `level`) làm nhãn. Ảnh Việt Nam trong data/external không bao giờ được dùng để train.
+Nhãn người duyệt (cột `review`) luôn được ưu tiên. Xe chưa ai duyệt thì dùng nhãn trong claude_labels.csv nếu có; báo
+cáo ghi rõ số nhãn mỗi nguồn. Không bao giờ dùng dự đoán của mô hình (cột `level`) làm nhãn. Ảnh Việt Nam trong
+data/external không bao giờ được dùng để train.
 """
 import argparse
 import json

@@ -131,7 +131,7 @@ Kiểm tra máy mới đã ổn (cần bản cài đầy đủ):
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-Đủ file mô hình thì 40 test qua. Thiếu thì nhóm test API tự bỏ qua.
+Đủ file mô hình thì 52 test qua. Thiếu thì nhóm test API tự bỏ qua.
 
 ## 7. Lệnh hay dùng
 
@@ -140,6 +140,7 @@ Kiểm tra máy mới đã ổn (cần bản cài đầy đủ):
 | Web demo, cổng 8000 | `uvicorn floodlevel.server:app --port 8000` |
 | Trang duyệt nhãn, cổng 8001 | `floodlevel.review` |
 | Gom ảnh xe máy | `floodlevel.collect --limit 200` |
+| Gom thêm từ Flickr qua Openverse, tối đa 100 MB cộng dồn | `floodlevel.openverse` |
 | Duyệt nhãn xe máy | `floodlevel.review --folder data/motorbike` |
 | Train, chấm xe máy | `floodlevel.motorbike` |
 | Chấm lại ảnh Việt Nam | `floodlevel.external` |

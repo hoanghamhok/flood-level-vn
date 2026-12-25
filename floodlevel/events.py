@@ -1,0 +1,94 @@
+"""Chia tập cho ảnh mới sao cho ảnh của cùng một trận ngập không nằm ở hai tập.
+
+Hai ảnh được coi là có thể cùng trận ngập khi cùng tác giả, hoặc cùng nơi và thời gian không loại trừ nhau. Thiếu ngày
+chụp thì coi như có thể trùng: thà gom nhầm hai trận vào một nhóm còn hơn để lộ ảnh kiểm tra sang tập train.
+Tập đã chốt trong splits.csv không bao giờ đổi; ảnh cùng trận với data/external luôn vào test.
+"""
+import re
+import unicodedata
+from datetime import date
+from urllib.parse import unquote
+
+from .collect import split_of
+from .prepare import UnionFind
+
+DROP = "bỏ"  # dính tới nhiều tập đã chốt: không dùng ở tập nào
+MAX_DAYS = 14
+PLACES = {
+    "hanoi": ["hanoi", "ha noi"], "hochiminh": ["saigon", "ho chi minh", "hcmc", "tphcm"], "hue": ["hue"],
+    "hoian": ["hoi an"], "danang": ["da nang"], "quangngai": ["quang ngai"], "dalat": ["da lat"],
+    "cantho": ["can tho"], "nhatrang": ["nha trang"], "bangkok": ["bangkok", "krung thep"], "pattaya": ["pattaya"],
+    "phuket": ["phuket"], "chiangmai": ["chiang mai"], "ayutthaya": ["ayutthaya"], "jakarta": ["jakarta"],
+    "bandung": ["bandung", "dayeuhkolot", "dayeukolot"], "semarang": ["semarang"], "surabaya": ["surabaya"],
+    "aceh": ["aceh"], "manila": ["manila", "quezon city", "marikina", "pasig"], "bulacan": ["bulacan"],
+    "laoag": ["laoag"], "kualalumpur": ["kuala lumpur"], "penang": ["penang", "george town"],
+    "mumbai": ["mumbai", "bombay"], "chennai": ["chennai", "madras"], "kolkata": ["kolkata", "calcutta"],
+    "delhi": ["delhi"], "kerala": ["kerala", "kochi"], "dhaka": ["dhaka"], "phnompenh": ["phnom penh"],
+    "siemreap": ["siem reap", "kompong phluk"], "yangon": ["yangon", "rangoon"], "singapore": ["singapore"],
+    "taipei": ["taipei"], "kaohsiung": ["kaohsiung"],
+}
+
+
+def simple(text: str) -> str:
+    """Chữ thường, bỏ dấu, chỉ còn chữ cái, chữ số và khoảng trắng."""
+    text = unicodedata.normalize("NFD", text.lower().replace("đ", "d"))
+    return " ".join(re.sub(r"[^\w]|_", " ", "".join(c for c in text if not unicodedata.combining(c))).split())
+
+
+def _pattern(name: str) -> re.Pattern:
+    body = name.replace(" ", " ?")
+    return re.compile(body if len(name) >= 6 else rf"\b{body}\b")  # tên ngắn (hue) phải đứng riêng
+
+
+PATTERNS = {place: [_pattern(n) for n in names] for place, names in PLACES.items()}
+
+
+def person(name: str) -> str:
+    """Tên tác giả để so sánh. Ảnh Flickr chép sang Wikimedia có thêm " from <nơi ở>" sau tên."""
+    return re.sub(r"[\W_]", "", simple(re.sub(r"(?<=\S) from .*$", "", name)) or name.lower())
+
+
+def describe(row: dict) -> dict:
+    """Tác giả, nơi, ngày và năm của một ảnh, lấy từ phần mô tả do người đăng viết."""
+    page = unquote(row.get("page", "")).split("File:")[-1] if "File:" in unquote(row.get("page", "")) else ""
+    text = " | ".join([row.get("title", ""), row.get("tags", ""), row.get("group", ""), page])
+    clean = simple(text)
+    taken = date.fromisoformat(row["date"][:10]) if row.get("date") else None
+    years = {taken.year} if taken else {int(y) for y in re.findall(r"(?<!\d)(?:19|20)\d\d(?!\d)", text)}
+    return dict(who=person(row.get("author", "")), date=taken, years=years,
+                places={k for k, ps in PATTERNS.items() if any(p.search(clean) for p in ps)})
+
+
+def same_event(a: dict, b: dict) -> bool:
+    if a["who"] and a["who"] == b["who"]:
+        return True
+    if not a["places"] & b["places"]:
+        return False
+    if a["date"] and b["date"]:
+        return abs((a["date"] - b["date"]).days) <= MAX_DAYS
+    return not a["years"] or not b["years"] or bool(a["years"] & b["years"])
+
+
+def assign(new: list[dict], fixed: list[dict], external: list[dict]) -> list[dict]:
+    """Nhóm và tập cho các ảnh mới. `fixed` là ảnh đã chốt (có `split`), `external` là tập kiểm tra độc lập."""
+    known = [(describe(r), r["split"]) for r in fixed if r["split"] != DROP]
+    known += [(describe(r), "test") for r in external]
+    info = [describe(r) for r in new]
+    links = [{split for other, split in known if same_event(d, other)} for d in info]
+    groups = UnionFind(len(new))
+    free = [i for i, s in enumerate(links) if len(s) < 2]
+    for n, i in enumerate(free):
+        for j in free[n + 1:]:
+            if same_event(info[i], info[j]):
+                groups.union(i, j)
+    members: dict[int, list[int]] = {}
+    for i in range(len(new)):
+        members.setdefault(groups.find(i), []).append(i)
+    out: list[dict] = [{}] * len(new)
+    for ids in members.values():
+        name = min(new[i]["author"] for i in ids)
+        splits = set().union(*(links[i] for i in ids))
+        split = DROP if len(splits) > 1 else splits.pop() if splits else split_of(name)
+        for i in ids:
+            out[i] = dict(file=new[i]["file"], group=name, split=split)
+    return out

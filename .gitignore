@@ -5,6 +5,7 @@ __pycache__/
 data/raw/
 data/interim/
 data/motorbike/images/
+data/motorbike/openverse/
 mlruns/
 mlflow.db
 models/*.pt
