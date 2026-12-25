@@ -72,6 +72,25 @@ xe nhỏ trong ảnh. Điểm trên 505 ảnh test không đổi vì phần ch�
 Tập train, val, test chia theo tác giả ảnh. Tác giả có trong `data/external` bị loại khi gom, nên 18 xe máy Việt Nam vẫn là
 tập kiểm tra độc lập.
 
+**Đợt gom đầu (25/12/2026), dữ liệu chỉ nằm trên máy, không có trong repo:**
+
+- 129 xe, tải khoảng 310 MB. Claude gán nhãn thay người dùng: mức 0 có 58 xe, mức 1 có 21, mức 2 có 25, bỏ 25. Nhãn nằm
+  trong `data/motorbike/claude_labels.csv`, có 19 ca khó (`hard` = 1). **Chưa có người duyệt**; nhãn ở cột `review` luôn
+  được ưu tiên hơn.
+- Tập chia đã cố định trong `data/motorbike/splits.csv`, gộp các tác giả chụp cùng một trận ngập. Train 51 xe, val 15, test
+  38; val không có xe mức 2. **Chưa đủ để chốt mô hình**, nên chưa train chính thức và chưa chạy `--test`. Gom thêm ảnh thì
+  phải thêm dòng cho ảnh mới, và đừng chuyển ảnh test sang tập khác.
+- Đo thử bằng kiểm tra chéo 5 phần theo nhóm trên 66 xe của train và val, 20 epoch, batch 16, 3 lần:
+
+  | | Đúng | Macro-F1 |
+  |---|---|---|
+  | Luôn đoán mức 0 | 58% | 0,24 |
+  | Mô hình ô tô gộp 3 mức | 65% | 0,50 |
+  | Mô hình xe máy, trung bình | 70% | 0,61 |
+
+  Chênh 3 xe trên 66 nên chưa kết luận được. Có dấu hiệu là train riêng có ích, nhất là để bớt đoán mức 1 thành mức 0.
+- Wikimedia gần cạn với các từ khóa hiện có: khoảng 100 MB cuối chỉ thêm 2 xe. Thiếu nhất là xe mức 1 và mức 2.
+
 ## 5. Quy ước đã thống nhất
 
 - Trả lời người dùng bằng tiếng Việt, giải thích dễ hiểu cho người mới. Lời nhắn commit bằng tiếng Anh.
@@ -112,7 +131,7 @@ Kiểm tra máy mới đã ổn (cần bản cài đầy đủ):
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-Đủ file mô hình thì 38 test qua. Thiếu thì nhóm test API tự bỏ qua.
+Đủ file mô hình thì 40 test qua. Thiếu thì nhóm test API tự bỏ qua.
 
 ## 7. Lệnh hay dùng
 
