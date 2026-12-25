@@ -1,0 +1,36 @@
+{
+  "images": 3367,
+  "unreadable": 0,
+  "extra_not_in_official_list": 412,
+  "sources": 1724,
+  "groups": 1672,
+  "near_duplicate_pairs_across_sources": 60,
+  "conflicting_label_pairs": 4,
+  "official_leakage": {
+    "val": 0.6567164179104478,
+    "test": 0.65
+  },
+  "class_counts": {
+    "test": {
+      "0": 120,
+      "1": 106,
+      "2": 166,
+      "3": 64,
+      "4": 49
+    },
+    "train": {
+      "0": 560,
+      "1": 493,
+      "2": 782,
+      "3": 315,
+      "4": 208
+    },
+    "val": {
+      "0": 120,
+      "1": 107,
+      "2": 168,
+      "3": 66,
+      "4": 43
+    }
+  }
+}
