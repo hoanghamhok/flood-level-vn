@@ -3,7 +3,8 @@
 Chụp một đoạn đường ngập có xe, app tìm từng chiếc xe, ước lượng nước dâng tới đâu trên thân xe và đưa ra lời khuyên.
 Khi không đủ chắc chắn, app từ chối trả lời.
 
-Kết quả, cách làm và hạn chế: [reports/BAO_CAO.md](reports/BAO_CAO.md).
+**Trạng thái: đang phát triển.** App hiện chỉ đánh giá được ô tô, chưa dùng được cho xe máy. Đừng dùng kết quả để quyết
+định một đoạn đường có an toàn hay không.
 
 ## Chạy web demo
 

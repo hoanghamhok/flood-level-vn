@@ -10,3 +10,4 @@ mlflow.db
 models/*.pt
 models/*.onnx
 .claude/
+reports/BAO_CAO.md
