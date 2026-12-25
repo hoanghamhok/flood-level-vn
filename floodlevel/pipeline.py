@@ -114,17 +114,38 @@ def lower_part_visible(i: int, boxes: list, w: int, h: int) -> bool:
     return True
 
 
+def antialias_weights(src: int, dst: int) -> np.ndarray:
+    """Ma trận thu nhỏ một chiều, giống bilinear có khử răng cưa của PyTorch."""
+    scale = src / dst
+    center = (np.arange(dst) + 0.5) * scale
+    w = np.clip(1 - np.abs(np.arange(src) + 0.5 - center[:, None]) / scale, 0, None)
+    return (w / w.sum(1, keepdims=True)).astype(np.float32)
+
+
+def pad_box(box, w: int, h: int) -> list[int]:
+    """Nới khung 10% mỗi phía như khi tạo dữ liệu train."""
+    x1, y1, x2, y2 = box
+    px, py = 0.1 * (x2 - x1), 0.1 * (y2 - y1)
+    return [int(max(0, x1 - px)), int(max(0, y1 - py)), int(min(w, x2 + px)), int(min(h, y2 + py))]
+
+
 class FloodPipeline:
+    CACHE = 256  # cỡ ảnh lưu sẵn khi train (prepare.SIZE)
+
     def __init__(self, models_dir: Path):
         self.cfg = json.loads((models_dir / "deploy.json").read_text("utf-8"))
         self.detector = VehicleDetector(models_dir / self.cfg["detector"])
         self.classifier = session(models_dir / self.cfg["classifier"])
+        self.shrink = antialias_weights(self.CACHE, self.cfg["size"])
+
+    def preprocess(self, crop_bgr: np.ndarray) -> np.ndarray:
+        """Đúng hai bước như khi train: về 256 rồi về 224. Thu thẳng về 224 làm mô hình đoán khác đi."""
+        small = cv2.resize(crop_bgr, (self.CACHE, self.CACHE), interpolation=cv2.INTER_AREA)
+        x = cv2.cvtColor(small, cv2.COLOR_BGR2RGB).transpose(2, 0, 1).astype(np.float32) / 255
+        return self.shrink @ x @ self.shrink.T
 
     def classify(self, crops_bgr: list[np.ndarray]) -> np.ndarray:
-        s = self.cfg["size"]
-        x = np.stack([cv2.cvtColor(cv2.resize(c, (s, s), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB)
-                      for c in crops_bgr]).transpose(0, 3, 1, 2).astype(np.float32) / 255
-        probs = [self.classifier.run(None, {"image": xi[None]})[0][0] for xi in x]
+        probs = [self.classifier.run(None, {"image": self.preprocess(c)[None]})[0][0] for c in crops_bgr]
         return apply_temperature(np.stack(probs), self.cfg["temperature"])
 
     def __call__(self, bgr: np.ndarray, min_side: int = 40) -> dict:
@@ -135,8 +156,7 @@ class FloodPipeline:
         for i, (cls, score, (x1, y1, x2, y2)) in enumerate(detections):
             if min(x2 - x1, y2 - y1) < min_side:
                 continue
-            px, py = 0.1 * (x2 - x1), 0.1 * (y2 - y1)  # nới khung như khi tạo dữ liệu train
-            box = [int(max(0, x1 - px)), int(max(0, y1 - py)), int(min(w, x2 + px)), int(min(h, y2 + py))]
+            box = pad_box((x1, y1, x2, y2), w, h)
             found.append((cls, score, box, lower_part_visible(i, raw, w, h)))
             crops.append(bgr[box[1] : box[3], box[0] : box[2]])
         vehicles = []
