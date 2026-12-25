@@ -3,7 +3,8 @@
 python -m floodlevel.motorbike           train từ mô hình ô tô, chấm trên val
 python -m floodlevel.motorbike --test    chấm mô hình đã train trên test và ảnh Việt Nam
 
-Chỉ dùng nhãn đã được người duyệt. Ảnh Việt Nam trong data/external không bao giờ được dùng để train.
+Nhãn người duyệt (cột `review`) luôn được ưu tiên. Xe chưa ai duyệt thì dùng nhãn trong claude_labels.csv nếu có; báo cáo
+ghi rõ số nhãn mỗi nguồn. Không bao giờ dùng dự đoán của mô hình (cột `level`) làm nhãn. Ảnh Việt Nam trong data/external không bao giờ được dùng để train.
 """
 import argparse
 import json
@@ -13,6 +14,7 @@ import cv2
 import numpy as np
 import pandas as pd
 import torch
+from sklearn.metrics import confusion_matrix
 
 from .augment import augment
 from .collect import OUT, split_of
@@ -39,12 +41,28 @@ def merge(prob: np.ndarray) -> np.ndarray:
     return np.column_stack([prob[:, 0], prob[:, 1], prob[:, 2:].sum(1)])
 
 
+BOX = ["file", "x1", "y1", "x2", "y2"]
+
+
 def load_labels(folder) -> pd.DataFrame:
-    """Các xe máy đã duyệt, kèm mức và tập."""
+    """Các xe máy đã có nhãn, kèm mức, nguồn nhãn (người, claude) và tập."""
     df = pd.read_csv(folder / "labels.csv", dtype={"review": str})
-    df = df[(df.kind == "xe máy") & df.review.isin(list("01234"))]
-    author = pd.read_csv(folder / "sources.csv").set_index("file").author
-    split = df.file.map(author).map(split_of)
+    df = df[df.kind == "xe máy"].assign(source="người")
+    df["review"] = df.review.fillna("")
+    drafts = folder / "claude_labels.csv"
+    if drafts.exists():
+        extra = pd.read_csv(drafts, dtype={"label": str}).set_index(BOX).label
+        found = pd.Series(extra.reindex(pd.MultiIndex.from_frame(df[BOX])).values, index=df.index)
+        empty = (df.review == "") & found.notna()
+        df.loc[empty, "review"], df.loc[empty, "source"] = found[empty], "claude"
+    df = df[df.review.isin(list("01234"))]
+    fixed = folder / "splits.csv"
+    if fixed.exists():  # tập đã chốt trước khi train
+        split = df.file.map(pd.read_csv(fixed).set_index("file").split)
+        if split.isna().any():
+            raise ValueError(f"Ảnh chưa được chia tập: {sorted(set(df.file[split.isna()]))}")
+    else:
+        split = df.file.map(pd.read_csv(folder / "sources.csv").set_index("file").author).map(split_of)
     return df.assign(level=to_three(df.review.astype(int)), split=split).reset_index(drop=True)
 
 
@@ -81,16 +99,23 @@ def train(model, x, y, epochs: int, lr: float, batch: int = BATCH) -> None:
             trainer.step(augment(x[idx].float() / 255, SIZE), y[idx])
 
 
+def score(y, pred) -> dict:
+    """Điểm kèm ma trận nhầm lẫn: hàng là nhãn, cột là mô hình đoán."""
+    return dict(**summarize(y, pred, classes=LEVELS),
+                confusion=confusion_matrix(y, pred, labels=range(LEVELS)).tolist())
+
+
 def compare(df, folder, car, bike, dev) -> dict:
     """Mô hình xe máy so với mô hình ô tô gộp mức và so với luôn đoán mức hay gặp nhất."""
     if not len(df):
         return dict(n=0)
     x, y = load_crops(df, folder).to(dev), df.level.values
-    out = dict(n=len(y), counts=np.bincount(y, minlength=LEVELS).tolist(),
+    out = dict(n=len(y), counts=np.bincount(y, minlength=LEVELS).tolist(), photos=int(df.file.nunique()),
+               label_sources=df.source.value_counts().to_dict(),
                always_most_common=float(np.bincount(y).max() / len(y)),
-               car_model=summarize(y, merge(predict(car, x, SIZE)).argmax(1), classes=LEVELS))
+               car_model=score(y, merge(predict(car, x, SIZE)).argmax(1)))
     if bike is not None:
-        out["motorbike_model"] = summarize(y, predict(bike, x, SIZE).argmax(1), classes=LEVELS)
+        out["motorbike_model"] = score(y, predict(bike, x, SIZE).argmax(1))
     return out
 
 

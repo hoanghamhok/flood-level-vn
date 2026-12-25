@@ -29,6 +29,16 @@ def test_parse_page():
     assert parse_page(page(1, author="")) is None
 
 
+def test_small_photos_use_standard_thumbnails():
+    raw = "https://upload.wikimedia.org/wikipedia/commons/e/ea/A%27b.jpg?utm_source=x"
+    small = "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ea/A%27b.jpg/{}px-A%27b.jpg"
+    assert parse_page(page(1, width=700, thumburl=raw))["url"] == small.format(500)
+    assert parse_page(page(1, width=1200, thumburl=raw))["url"] == small.format(960)
+    assert parse_page(page(1, width=500, thumburl=raw)) is None
+    ready = "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/99/C.jpg/1280px-C.jpg"
+    assert parse_page(page(1, width=4000, thumburl=ready + "?utm_source=x"))["url"] == ready
+
+
 def test_search_follows_pages():
     replies = iter([{"continue": {"gsroffset": 1}, "query": {"pages": [page(1)]}}, {"query": {"pages": [page(2)]}}])
     urls = []
@@ -134,3 +144,23 @@ def test_reviewed_bikes_only(tmp_path):
                                                        ("ô tô", "1"), ("xe máy", "0")]), "utf-8")
     df = load_labels(tmp_path)
     assert df.level.tolist() == [2, 0] and set(df.split) == {split_of("An")}
+
+
+def test_claude_labels_only_fill_unreviewed(tmp_path):
+    pytest.importorskip("torch")
+    from floodlevel.motorbike import load_labels
+
+    (tmp_path / "sources.csv").write_text("file,license,author,page\na.jpg,CC0,An,p\n", "utf-8")
+    (tmp_path / "labels.csv").write_text(
+        "file,kind,x1,y1,x2,y2,level,labeler,review\n" + "".join(
+            f"a.jpg,xe máy,{i},0,9,9,2,model-draft,{r}\n" for i, r in enumerate(["1", "", "", "skip", ""])), "utf-8")
+    (tmp_path / "claude_labels.csv").write_text(
+        "file,x1,y1,x2,y2,label\n" + "".join(
+            f"a.jpg,{i},0,9,9,{r}\n" for i, r in enumerate(["0", "0", "skip", "1"])), "utf-8")
+    df = load_labels(tmp_path)  # xe cuối không ai gán nhãn: không được lấy nhãn nháp của mô hình
+    assert list(zip(df.x1, df.level, df.source, strict=True)) == [(0, 1, "người"), (1, 0, "claude")]
+    (tmp_path / "splits.csv").write_text("file,split\na.jpg,val\n", "utf-8")
+    assert set(load_labels(tmp_path).split) == {"val"}
+    (tmp_path / "splits.csv").write_text("file,split\nb.jpg,val\n", "utf-8")
+    with pytest.raises(ValueError, match="a.jpg"):
+        load_labels(tmp_path)
