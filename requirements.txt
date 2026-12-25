@@ -1,0 +1,15 @@
+-r requirements-serve.txt
+--extra-index-url https://download.pytorch.org/whl/cu126
+alembic==1.20.1
+httpx==0.29.0
+matplotlib==3.11.2
+mlflow-skinny==3.19.0
+onnx==1.24.0
+pandas==3.1.2
+pytest==9.2.0
+ruff==0.17.8
+scikit-learn==1.10.0
+scipy==1.18.1
+SQLAlchemy==2.1.10
+torch==2.14.1+cu126
+torchvision==0.29.1+cu126
