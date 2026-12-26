@@ -75,13 +75,13 @@ def main(src: str, dst: str, every: int = 3) -> None:
         raise SystemExit(f"Không mở được video: {src}")
     size = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
     out = cv2.VideoWriter(dst, cv2.VideoWriter_fourcc(*"mp4v"), cap.get(cv2.CAP_PROP_FPS) or 25, size)
-    pipeline, tracker, active, n = FloodPipeline(Path(MODELS)), Tracker(), [], 0
+    pipeline, tracker, active, n = FloodPipeline(Path(MODELS), enable_motorbike=False), Tracker(), [], 0
     while True:
         ok, frame = cap.read()
         if not ok:
             break
         if n % every == 0:
-            # Giống như trên web: chỉ dùng ô tô và phải thấy rõ phần dưới xe.
+            # Tracker này chỉ làm mượt xác suất trên thang 5 mức của ô tô.
             usable = [v for v in pipeline(frame)["vehicles"] if v["supported"] and v["visible"]]
             active = tracker.update([(v["box"], v["probs"]) for v in usable])
         for t in active:

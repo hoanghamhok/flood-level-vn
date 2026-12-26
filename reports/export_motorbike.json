@@ -1,0 +1,9 @@
+{
+  "checkpoint_sha256": "ba4f55aaebf81043d306bdd66ad1522b4a2b88550c2324ba8d70dee5e13b439e",
+  "onnx_sha256": "7a88976d688ed3c3ed016019f451bbecbb2d78dae7323f1b4cf732249cc942c4",
+  "size_mb": 668.3,
+  "train_examples": 9,
+  "max_abs_diff": 1.1920928955078125e-07,
+  "agreement": 1.0,
+  "median_cpu_ms": 218.9
+}

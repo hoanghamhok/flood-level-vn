@@ -3,6 +3,7 @@
 ảnh đường phố -> YOLOX tìm xe -> cắt từng xe -> phân mức ngập -> quyết định hoặc từ chối
 """
 import json
+import logging
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -10,10 +11,9 @@ import cv2
 import numpy as np
 import onnxruntime as ort
 
+from .download import sha256
+
 VEHICLES = {2: "ô tô", 3: "xe máy", 5: "xe buýt", 7: "xe tải"}
-# Dữ liệu train chỉ có ô tô. Thử trên ảnh Việt Nam, mô hình hay báo THẤP với xe máy,
-# nên các loại xe khác được vẽ ra nhưng không được dùng để kết luận.
-SUPPORTED = {"ô tô"}
 
 
 @dataclass
@@ -21,8 +21,8 @@ class Vehicle:
     kind: str
     box: list[int]
     det_score: float
-    level: int
-    confidence: float
+    level: int | None
+    confidence: float | None
     probs: list[float]
     supported: bool
     visible: bool
@@ -132,11 +132,25 @@ def pad_box(box, w: int, h: int) -> list[int]:
 class FloodPipeline:
     CACHE = 256  # cỡ ảnh lưu sẵn khi train (prepare.SIZE)
 
-    def __init__(self, models_dir: Path):
+    def __init__(self, models_dir: Path, *, enable_motorbike: bool = True):
         self.cfg = json.loads((models_dir / "deploy.json").read_text("utf-8"))
         self.detector = VehicleDetector(models_dir / self.cfg["detector"])
         self.classifier = session(models_dir / self.cfg["classifier"])
         self.shrink = antialias_weights(self.CACHE, self.cfg["size"])
+        self.motorbike = None
+        config = models_dir / "motorbike.json"
+        if enable_motorbike and config.exists():
+            self.bike_cfg = json.loads(config.read_text("utf-8"))
+            path = models_dir / self.bike_cfg["classifier"]
+            if path.is_file():
+                if sha256(path) == self.bike_cfg["sha256"] and self.bike_cfg["size"] == self.cfg["size"]:
+                    self.motorbike = session(path, threads=4)
+                else:
+                    logging.getLogger(__name__).warning("Mô hình xe máy không khớp cấu hình. Chỉ dùng ô tô.")
+
+    @property
+    def supported(self) -> list[str]:
+        return ["ô tô", "xe máy"] if self.motorbike is not None else ["ô tô"]
 
     def preprocess(self, crop_bgr: np.ndarray) -> np.ndarray:
         """Đúng hai bước như khi train: về 256 rồi về 224. Thu thẳng về 224 làm mô hình đoán khác đi."""
@@ -148,38 +162,52 @@ class FloodPipeline:
         probs = [self.classifier.run(None, {"image": self.preprocess(c)[None]})[0][0] for c in crops_bgr]
         return apply_temperature(np.stack(probs), self.cfg["temperature"])
 
+    def classify_motorbike(self, crop: np.ndarray) -> np.ndarray:
+        """Cắt phần bánh trước khi thu nhỏ, đúng như load_crops khi huấn luyện."""
+        top = int(crop.shape[0] * self.bike_cfg["wheel_top"])
+        inputs = {"image": self.preprocess(crop)[None], "wheels": self.preprocess(crop[top:])[None]}
+        return self.motorbike.run(None, inputs)[0][0]
+
     def __call__(self, bgr: np.ndarray, min_side: int = 40) -> dict:
         h, w = bgr.shape[:2]
-        found, crops = [], []
+        vehicles = []
         detections = self.detector(bgr)
         raw = [d[2] for d in detections]
         for i, (cls, score, (x1, y1, x2, y2)) in enumerate(detections):
             if min(x2 - x1, y2 - y1) < min_side:
                 continue
-            box = pad_box((x1, y1, x2, y2), w, h)
-            found.append((cls, score, box, lower_part_visible(i, raw, w, h)))
-            crops.append(bgr[box[1] : box[3], box[0] : box[2]])
-        vehicles = []
-        if crops:
-            probs = self.classify(crops)
-            levels = expected_cost_level(probs, self.cfg["under_cost"])
-            for (cls, score, box, visible), p, lv in zip(found, probs, levels, strict=True):
-                supported = VEHICLES[cls] in SUPPORTED
-                sure = bool(p.max() >= self.cfg["min_confidence"])
-                vehicles.append(Vehicle(VEHICLES[cls], box, round(score, 3), int(lv), round(float(p.max()), 3),
-                                        [round(float(v), 4) for v in p], supported, visible,
-                                        supported and visible and sure))
+            kind, box = VEHICLES[cls], pad_box((x1, y1, x2, y2), w, h)
+            visible = lower_part_visible(i, raw, w, h)
+            if kind not in self.supported:
+                vehicles.append(Vehicle(kind, box, round(score, 3), None, None, [], False, visible, False))
+                continue
+            crop = bgr[box[1] : box[3], box[0] : box[2]]
+            if kind == "xe máy":
+                p = self.classify_motorbike(crop)
+                level, threshold = int(p.argmax()), self.bike_cfg["min_confidence"]
+            else:
+                p = self.classify([crop])[0]
+                level = int(expected_cost_level(p, self.cfg["under_cost"]))
+                threshold = self.cfg["min_confidence"]
+            confidence = float(p.max())
+            accepted = visible and confidence >= threshold
+            vehicles.append(Vehicle(kind, box, round(score, 3), level, round(confidence, 3),
+                                    [round(float(v), 4) for v in p], True, visible, accepted))
         return self.decide(vehicles)
 
     @staticmethod
     def decide(vehicles: list[Vehicle]) -> dict:
-        accepted = [v for v in vehicles if v.accepted]
+        # Chỉ so sánh trong cùng thang đo. Trường level cũ luôn dành cho ô tô.
+        levels = {}
+        for v in vehicles:
+            if v.accepted:
+                levels[v.kind] = max(levels.get(v.kind, 0), v.level)
         if not vehicles:
-            status, level = "no_vehicle", None
+            status = "no_vehicle"
         elif not any(v.supported for v in vehicles):
-            status, level = "unsupported", None
-        elif not accepted:
-            status, level = "uncertain", None
+            status = "unsupported"
+        elif not levels:
+            status = "uncertain"
         else:
-            status, level = "ok", max(v.level for v in accepted)
-        return dict(status=status, level=level, vehicles=[asdict(v) for v in vehicles])
+            status = "ok"
+        return dict(status=status, level=levels.get("ô tô"), levels=levels, vehicles=[asdict(v) for v in vehicles])

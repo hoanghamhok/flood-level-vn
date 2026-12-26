@@ -14,7 +14,7 @@
 body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 system-ui,"Segoe UI",sans-serif}
 main{max-width:1040px;margin:0 auto;padding:28px 18px 56px}
 h1{font-size:clamp(1.6rem,4vw,2.2rem);line-height:1.2;margin:0 0 6px;text-wrap:balance}
-.lead{margin:0 0 22px;color:var(--soft);max-width:62ch}
+.lead{margin:0 0 22px;color:var(--soft);max-width:78ch}
 .grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:20px;align-items:start}
 @media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}}
 .stage{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
@@ -25,17 +25,22 @@ canvas{display:block;width:100%;height:auto}
 @media (prefers-color-scheme:dark){.btn{color:#0c1518}}
 .btn:focus-visible,.sample:focus-visible,.drop:focus-within{outline:3px solid var(--water);outline-offset:2px}
 .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px;border-top:1px solid var(--line)}
+.jump{display:none;color:var(--water);font-weight:600;margin-left:auto}
+#result{scroll-margin-top:12px}
+@media(max-width:760px){.jump{display:inline-block}#meta{font-size:.88rem}}
+@media(max-width:470px){#meta{order:3;width:100%}.bar{gap:6px}.bar .btn{padding:9px 12px}}
 .samples{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
-.sample{padding:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;width:112px;height:76px;cursor:pointer;background:none}
+.sample{padding:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;width:min(112px,30%);aspect-ratio:3/2;cursor:pointer;background:none}
 .sample img{width:100%;height:100%;object-fit:cover;display:block}
 .credit{font-size:.8rem;color:var(--soft);margin:8px 0 0}
-.gauge{display:flex;gap:16px;align-items:stretch}
-.scale{position:relative;width:56px;height:236px;border:2px solid var(--ink);border-top:0;border-radius:0 0 8px 8px;flex:none;overflow:hidden}
-.fill{position:absolute;inset:auto 0 0 0;height:0;background:var(--c,var(--water));transition:height .5s ease}
-.tick{position:absolute;right:0;width:14px;border-top:2px solid var(--ink)}
-@media (prefers-reduced-motion:reduce){.fill{transition:none}}
-h2{font-size:1.35rem;line-height:1.25;margin:0 0 6px;color:var(--c,var(--ink))}
-.big{font-size:.95rem;color:var(--soft);margin:0 0 8px}
+#summaries{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px}
+.summary+.summary{border-top:1px solid var(--line);margin-top:18px;padding-top:16px}
+.kind{font-size:.88rem;font-weight:600;margin-bottom:6px;color:var(--water)}
+.scale{display:flex;gap:5px;margin:12px 0}
+.scale i{flex:1;height:6px;border-radius:2px;background:var(--line)}
+.scale .on{background:var(--c)}
+h2{font-size:1.26rem;line-height:1.32;margin:0 0 6px}
+.summary p{font-size:.95rem;color:var(--soft);margin:0}
 .warn{border-top:1px solid var(--line);padding-top:12px;margin:16px 0 0;font-size:.92rem;color:var(--soft)}
 table{width:100%;border-collapse:collapse;margin-top:16px;font-size:.92rem;font-variant-numeric:tabular-nums}
 th,td{text-align:left;padding:7px 6px;border-top:1px solid var(--line)}
@@ -46,76 +51,101 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
 <body>
 <main>
 <h1>Đoạn đường này ngập tới đâu?</h1>
-<p class="lead">Chụp ảnh có ô tô đang đi hoặc đứng trong nước. App so mực nước với thân ô tô để ước lượng mức ngập.</p>
+<p class="lead" id="lead">Chọn ảnh đường phố thấy rõ bánh xe và mặt nước. Kết quả được tính riêng theo từng loại xe.</p>
 <div class="grid">
   <section>
     <div class="stage" id="stage">
       <label class="drop" id="drop"><span><span class="btn">Chọn hoặc chụp ảnh</span><br><br>Hoặc kéo ảnh vào đây. Tối đa 10 MB.</span>
         <input type="file" id="file" accept="image/*"></label>
       <canvas id="view" hidden></canvas>
-      <div class="bar" id="bar" hidden><button class="btn" id="again">Chọn ảnh khác</button><span id="meta"></span></div>
+      <div class="bar" id="bar" hidden><button class="btn" id="again">Chọn ảnh khác</button><span id="meta"></span><a class="jump" href="#result">Xem kết quả ↓</a></div>
     </div>
     <div class="samples" id="samples"></div>
     <p class="credit">Ảnh mẫu: “Street flood in Saigon”, giấy phép CC BY 2.0, Wikimedia Commons. Chi tiết trong web/samples/CREDITS.md.</p>
   </section>
   <section aria-live="polite" id="result">
-    <div class="gauge">
-      <div class="scale" aria-hidden="true"><div class="fill" id="fill"></div>
-        <i class="tick" style="bottom:20%"></i><i class="tick" style="bottom:40%"></i><i class="tick" style="bottom:60%"></i><i class="tick" style="bottom:80%"></i></div>
-      <div><h2 id="title">Chưa có ảnh</h2><p class="big" id="where"></p><p id="advice">Chọn một ảnh, hoặc thử ảnh mẫu bên dưới khung ảnh.</p></div>
-    </div>
-    <table id="table" hidden><thead><tr><th>Xe</th><th>Mức</th><th>Độ tin cậy</th></tr></thead><tbody id="rows"></tbody></table>
-    <p class="warn">Kết quả chỉ để tham khảo. Ảnh không cho thấy hố ga, dòng chảy xiết hay đoạn sâu hơn phía trước. App không bao giờ kết luận đường an toàn.</p>
+    <div id="summaries"><div class="summary"><h2>Chưa có ảnh</h2><p>Chọn một ảnh hoặc thử ảnh mẫu bên dưới khung ảnh.</p></div></div>
+    <p class="warn">Kết quả chỉ để tham khảo. Mức ngập ở từng xe có thể khác nhau. Không dùng ảnh để kết luận đường an toàn.</p>
+    <table id="table" hidden><thead><tr><th>Xe</th><th>Mức</th><th>Điểm mô hình</th></tr></thead><tbody id="rows"></tbody></table>
   </section>
 </div>
 </main>
 <script>
 const $=id=>document.getElementById(id);
-const LEVELS=[
- ["Không thấy ngập","Mặt đường khô hoặc chỉ ướt.","Vẫn nên đi chậm khi trời mưa."],
- ["Mức 1: nước chạm lốp","Nước mới ngập phần dưới của bánh xe.","Đi chậm, giữ đều ga, tránh xa miệng cống và ổ gà bị che."],
- ["Mức 2: nước ngập bánh xe","Nước ngập phần lớn bánh ô tô.","Không nên đi xe máy qua. Xe dễ chết máy, hãy tìm đường khác."],
- ["Mức 3: nước tới nắp ca-pô","Nước đã lên tới thân ô tô.","Nguy hiểm. Không đi vào, kể cả bằng ô tô."],
- ["Mức 4: nước tới cửa kính","Ô tô gần như chìm.","Rất nguy hiểm. Tránh xa và gọi cứu hộ 114 nếu có người mắc kẹt."]];
-const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-function show(level,title,where,advice){
-  const c=level==null?css("--ink"):css("--l"+level);
-  $("result").style.setProperty("--c",c);
-  $("fill").style.height=level==null?"0":(level===0?3:level*20+6)+"%";
-  $("title").textContent=title;$("where").textContent=where;$("advice").textContent=advice;
+const scales={
+  "ô tô":["Chưa thấy nước ngập lốp","Nước chạm phần dưới lốp","Nước ngập phần lớn bánh xe","Nước tới nắp ca-pô","Nước tới cửa kính"],
+  "xe máy":["Chưa thấy nước ngập lốp","Nước ngập lốp, chưa tới vành","Nước tới vành hoặc cao hơn"]
+};
+let supported="ô tô hoặc xe máy";
+fetch("/health").then(r=>r.json()).then(h=>{
+  if(!h.supported.includes("xe máy"))supported="ô tô";
+  $("lead").textContent=supported==="ô tô"?"Bản này chỉ đánh giá ô tô. Hãy chọn ảnh thấy rõ bánh xe và mặt nước.":
+    "Chọn ảnh thấy rõ bánh xe và mặt nước. Ô tô dùng thang 0–4, xe máy dùng thang 0–2. Hai thang đo khác nhau.";
+}).catch(()=>{});
+function summary(title,text){
+  const box=document.createElement("div"),h=document.createElement("h2"),p=document.createElement("p");
+  box.className="summary";h.textContent=title;p.textContent=text;box.append(h,p);return box;
+}
+function show(title,text=""){
+  $("summaries").replaceChildren(summary(title,text));
+}
+function resultFor(kind,level){
+  const labels=scales[kind],name=kind==="ô tô"?"Ô tô":"Xe máy";
+  const box=level==null?summary("Chưa đủ chắc chắn","Hãy chọn ảnh thấy rõ cả bánh xe và mặt nước."):
+    summary("Mức "+level+" · "+labels[level],level===0?"Chỉ phản ánh vị trí xe trong ảnh.":
+      level===1?"Mực nước có thể cao hơn ở vị trí khác.":"Không nên đi vào vùng ngập này.");
+  const tag=document.createElement("div");
+  tag.className="kind";tag.textContent=name+" · Thang 0–"+(labels.length-1);
+  box.prepend(tag);
+  if(level!=null){
+    const bar=document.createElement("div");bar.className="scale";bar.setAttribute("aria-hidden","true");
+    bar.style.setProperty("--c","var(--l"+level+")");
+    labels.forEach((_,i)=>{const mark=document.createElement("i");if(i<=level)mark.className="on";bar.append(mark)});
+    box.querySelector("h2").after(bar);
+  }
+  return box;
 }
 function draw(img,vehicles){
   const v=$("view"),k=Math.min(1,1600/img.width);v.width=img.width*k;v.height=img.height*k;
   const g=v.getContext("2d");g.drawImage(img,0,0,v.width,v.height);
-  const f=Math.max(13,v.width/58);g.font=`600 ${f}px system-ui`;g.lineWidth=Math.max(2,v.width/420);
+  const f=Math.max(13,v.width/48);g.font=`600 ${f}px system-ui`;g.lineWidth=Math.max(2,v.width/340);
+  const tags=[],height=f*1.5;
   for(const o of vehicles){
     const [a,b,c,d]=o.box.map(n=>n*k),color=["#5f7a52","#b08900","#c4631a","#b3261e","#7a1420"][o.level];
-    const name=o.accepted?`Mức ${o.level}`:!o.supported?o.kind:o.visible?"Không rõ":"Bị che";
+    const name=o.accepted?`${o.kind} · ${o.level}`:!o.supported?o.kind:o.visible?"Không rõ":"Bị che";
     g.setLineDash(o.accepted?[]:[8,6]);g.strokeStyle=o.accepted?color:"#666";g.strokeRect(a,b,c-a,d-b);
-    const t=name,w=g.measureText(t).width+12,y=Math.max(0,b-f*1.5);
-    g.fillStyle=o.accepted?color:"#666";g.fillRect(a,y,w,f*1.5);g.fillStyle="#fff";g.fillText(t,a+6,y+f*1.1);
+    const w=g.measureText(name).width+12,x=Math.max(0,Math.min(a,v.width-w));
+    const slots=[b-height,b,b-2*height,d-height,d];
+    const y=slots.find(top=>top>=0&&top+height<=v.height&&!tags.some(t=>
+      x<t.right&&x+w>t.left&&Math.abs(top-t.top)<height))??Math.max(0,b-height);
+    tags.push({left:x,right:x+w,top:y});
+    g.fillStyle=o.accepted?color:"#555";g.fillRect(x,y,w,height);g.fillStyle="#fff";g.fillText(name,x+6,y+f*1.1);
   }
   v.hidden=false;$("drop").hidden=true;$("bar").hidden=false;
 }
+let request=0;
 async function send(blob){
+  const id=++request;
+  $("table").hidden=true;$("meta").textContent="";
   let img;
-  try{img=await createImageBitmap(blob)}catch{show(null,"Không đọc được ảnh","","Hãy chọn ảnh JPG, PNG hoặc WebP.");return}
-  draw(img,[]);$("meta").textContent="Đang phân tích…";$("table").hidden=true;show(null,"Đang phân tích…","","");
+  try{img=await createImageBitmap(blob)}catch{if(id===request)show("Không đọc được ảnh","Hãy chọn ảnh JPG, PNG hoặc WebP.");return}
+  if(id!==request){img.close();return}
+  draw(img,[]);show("Đang phân tích…");
   const body=new FormData();body.append("file",blob,"anh.jpg");
   try{
     const r=await fetch("/predict",{method:"POST",body}),j=await r.json();
+    if(id!==request)return;
     if(!r.ok)throw new Error(j.detail||"Máy chủ báo lỗi.");
     draw(img,j.vehicles);
     $("meta").textContent=`${j.vehicles.length} xe, ${Math.round(j.latency_ms)} ms`;
-    if(j.status==="ok"){const l=LEVELS[j.level];
-      show(j.level,l[0],l[1],l[2])}
-    else if(j.status==="uncertain")show(null,"Không đủ chắc chắn","Có xe trong ảnh nhưng không thấy rõ mực nước.","Hãy chụp gần hơn, thấy cả bánh xe và mặt nước.");
-    else if(j.status==="unsupported")show(null,"Chưa đánh giá được ảnh này","Chỉ thấy xe máy, xe buýt hoặc xe tải.","App hiện chỉ học từ ô tô. Hãy chụp khi có ô tô trong khung hình.");
-    else show(null,"Không thấy xe nào","App cần một chiếc ô tô để so mực nước.","Hãy chụp lại khi có xe trong khung hình.");
+    const kinds=Object.keys(scales).filter(kind=>j.vehicles.some(v=>v.supported&&v.kind===kind));
+    if(kinds.length)$("summaries").replaceChildren(...kinds.map(k=>resultFor(k,j.levels[k])));
+    else show(j.status==="unsupported"?"Chưa hỗ trợ loại xe này":"Không thấy xe nào","Hãy chọn ảnh có "+supported+" trong khung hình.");
     $("rows").replaceChildren(...j.vehicles.map(o=>{const tr=document.createElement("tr");
-      for(const t of [o.kind,o.accepted?o.level:!o.supported?"Chưa hỗ trợ":o.visible?"Không rõ":"Bị che hoặc cắt",o.supported?Math.round(o.confidence*100)+"%":"–"]){const td=document.createElement("td");td.textContent=t;tr.append(td)}return tr}));
+      for(const t of [o.kind,o.accepted?o.level:!o.supported?"Chưa hỗ trợ":o.visible?"Không rõ":"Bị che hoặc cắt",o.supported&&o.visible?Math.round(o.confidence*100)+"%":"–"]){const td=document.createElement("td");td.textContent=t;tr.append(td)}return tr}));
     $("table").hidden=!j.vehicles.length;
-  }catch(e){$("meta").textContent="";show(null,"Chưa phân tích được","",e.message+" Hãy thử lại.")}
+  }catch(e){if(id===request)show("Chưa phân tích được",e.message+" Hãy thử lại.")}
+  finally{img.close()}
 }
 $("file").onchange=e=>{if(e.target.files[0])send(e.target.files[0]);e.target.value=""};
 $("again").onclick=()=>$("file").click();

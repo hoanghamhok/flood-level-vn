@@ -257,3 +257,47 @@ def test_wheel_view_keeps_lower_part(tmp_path):
     cv2.imwrite(str(tmp_path / "images" / "a.png"), img)
     df = pd.DataFrame([dict(file="a.png", x1=0, y1=0, x2=60, y2=100)])
     assert load_crops(df, tmp_path, 0.45).min() == 255 and load_crops(df, tmp_path).min() == 0
+
+
+def test_serving_matches_both_training_views(tmp_path):
+    pytest.importorskip("torch")
+    from floodlevel.augment import resize
+    from floodlevel.motorbike import VIEWS, load_crops
+    from floodlevel.pipeline import FloodPipeline
+
+    img = np.random.default_rng(0).integers(0, 256, (139, 172, 3), dtype=np.uint8)
+    (tmp_path / "images").mkdir()
+    cv2.imwrite(str(tmp_path / "images" / "a.png"), img)
+    df = pd.DataFrame([dict(file="a.png", x1=3, y1=8, x2=130, y2=121)])
+
+    class CheckInputs:
+        def run(self, outputs, inputs):
+            for name, top in zip(["image", "wheels"], VIEWS, strict=True):
+                expected = resize(load_crops(df, tmp_path, top).float() / 255, 224)
+                np.testing.assert_allclose(inputs[name], expected.numpy(), atol=1e-4)
+            return [np.array([[0.1, 0.2, 0.7]])]
+
+    pipe = FloodPipeline.__new__(FloodPipeline)
+    pipe.shrink = antialias_weights(256, 224)
+    pipe.bike_cfg = {"wheel_top": 0.45}
+    pipe.motorbike = CheckInputs()
+    assert pipe.classify_motorbike(img[8:121, 3:130]).argmax() == 2
+
+
+def test_export_requires_both_gates_and_the_same_checkpoint(tmp_path):
+    pytest.importorskip("torch")
+    pytest.importorskip("onnx")
+    from floodlevel.download import sha256
+    from floodlevel.export_motorbike import check_report
+
+    file = tmp_path / "checkpoint.pt"
+    file.write_bytes(b"model")
+    ok = {"gate": {"passed": True}}
+    report = {"checkpoint_sha256": sha256(file), "val": ok}
+    with pytest.raises(ValueError, match="test"):
+        check_report(report, file)
+    report["test"] = ok
+    check_report(report, file)
+    file.write_bytes(b"different")
+    with pytest.raises(ValueError, match="không khớp"):
+        check_report(report, file)

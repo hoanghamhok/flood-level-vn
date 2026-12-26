@@ -47,7 +47,8 @@ def decode(data: bytes) -> np.ndarray:
 
 @app.get("/health")
 def health() -> dict:
-    return {"status": "ok", "model": state["pipeline"].cfg["version"]}
+    pipe = state["pipeline"]
+    return {"status": "ok", "model": pipe.cfg["version"], "supported": pipe.supported}
 
 
 @app.post("/predict")

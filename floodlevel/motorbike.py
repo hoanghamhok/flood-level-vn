@@ -20,6 +20,7 @@ from sklearn.model_selection import StratifiedGroupKFold
 
 from .augment import augment
 from .collect import OUT, split_of
+from .download import sha256
 from .external import EXT
 from .metrics import summarize
 from .models import FloodNet, load_checkpoint
@@ -233,6 +234,8 @@ def main(argv=None) -> int:
         if not MODEL.exists() or not val.get("gate", {}).get("passed") or "test" in report:
             print("Không chạy test: chưa có mô hình đạt tiêu chí trên val, hoặc đã chạy test cho mô hình này rồi.")
             return 1
+        if report.get("checkpoint_sha256") != sha256(MODEL):
+            raise ValueError("File mô hình khác bản đã chốt trên val.")
         bike = load_models(MODEL, dev)
         df = load_labels(OUT)
         report["test"] = compare(df[df.split == "test"], OUT, car, bike, dev, report["common"], val["gate"]["macro_f1"])
@@ -258,7 +261,8 @@ def main(argv=None) -> int:
         torch.save(dict(states=states, config=config), MODEL)
         # Mô hình mới thì điểm test cũ không còn đúng.
         common = int(tr.level.mode()[0])
-        report = dict(config=config, train=len(tr), train_counts=np.bincount(tr.level, minlength=LEVELS).tolist(),
+        report = dict(config=config, checkpoint_sha256=sha256(MODEL), train=len(tr),
+                      train_counts=np.bincount(tr.level, minlength=LEVELS).tolist(),
                       common=common, runs=runs, val=compare(va, OUT, car, bike, dev, common))
     REPORT.write_text(json.dumps(report, indent=2, ensure_ascii=False), "utf-8")
     print(json.dumps(report, indent=2, ensure_ascii=False))

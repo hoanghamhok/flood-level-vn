@@ -4,7 +4,7 @@ COPY requirements-serve.txt .
 RUN pip install --no-cache-dir -r requirements-serve.txt
 COPY floodlevel ./floodlevel
 COPY web ./web
-COPY models/deploy.json models/flood_fp32.onnx models/yolox_s.onnx ./models/
+COPY models/*.json models/*_fp32.onnx models/yolox_s.onnx ./models/
 RUN useradd --create-home app
 USER app
 EXPOSE 8000

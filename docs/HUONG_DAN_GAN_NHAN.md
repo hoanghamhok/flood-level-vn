@@ -29,7 +29,8 @@ Mô tả cho ô tô được suy ra khi xem ảnh trong bộ dữ liệu, không
 
 `python -m floodlevel.collect --limit 200` tải ảnh vào `data/motorbike/`, rồi duyệt bằng
 `python -m floodlevel.review --folder data/motorbike`. Trang duyệt không hiện nhãn nháp của mô hình cho các xe này, để
-người duyệt không bị ảnh hưởng. Chỉ nhãn đã duyệt mới được dùng để train.
+người duyệt không bị ảnh hưởng. Nhãn người duyệt luôn được ưu tiên. Lần huấn luyện xe máy thứ hai dùng
+nhãn Claude trong `claude_labels_2.csv` cho xe chưa có người duyệt, bỏ qua nhãn nháp của mô hình.
 
 ## Ảnh Việt Nam đang có
 

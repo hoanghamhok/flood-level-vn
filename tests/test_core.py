@@ -1,12 +1,14 @@
 """Test phần lõi: không cần mô hình, dữ liệu hay GPU."""
+import json
+
 import numpy as np
 import pandas as pd
 import pytest
 
+from floodlevel import pipeline
 from floodlevel.external import final_labels
 from floodlevel.metrics import expected_calibration_error, group_bootstrap, summarize
 from floodlevel.pipeline import (
-    SUPPORTED,
     FloodPipeline,
     Vehicle,
     apply_temperature,
@@ -85,9 +87,9 @@ def test_nms_drops_overlap():
     assert nms(boxes, np.array([0.8, 0.9, 0.7]), 0.5) == [1, 2]
 
 
-def vehicle(level, accepted, kind="ô tô"):
-    supported = kind in SUPPORTED
-    return Vehicle(kind, [0, 0, 1, 1], 0.9, level, 0.8, [0.2] * 5, supported, True, supported and accepted)
+def vehicle(level, accepted, kind="ô tô", supported=True):
+    n = 3 if kind == "xe máy" else 5
+    return Vehicle(kind, [0, 0, 1, 1], 0.9, level, 0.8, [1 / n] * n, supported, True, supported and accepted)
 
 
 def test_scene_uses_deepest_accepted_vehicle():
@@ -97,10 +99,47 @@ def test_scene_uses_deepest_accepted_vehicle():
     assert d([vehicle(1, True), vehicle(3, True), vehicle(4, False)])["level"] == 3
 
 
-def test_motorbike_never_decides():
+def test_scales_are_never_combined():
     d = FloodPipeline.decide
-    assert d([vehicle(0, True, "xe máy")])["status"] == "unsupported"
-    assert d([vehicle(2, True), vehicle(4, True, "xe máy")])["level"] == 2
+    assert d([vehicle(0, True, "xe máy", supported=False)])["status"] == "unsupported"
+    bike = vehicle(2, True, "xe máy")
+    assert d([bike])["level"] is None
+    assert d([bike])["levels"] == {"xe máy": 2}
+    mixed = d([vehicle(1, True), bike, vehicle(0, True, "xe máy"), vehicle(4, False)])
+    assert mixed["level"] == 1 and mixed["levels"] == {"ô tô": 1, "xe máy": 2}
+    assert d([vehicle(0, True), vehicle(2, False, "xe máy")])["levels"] == {"ô tô": 0}
+
+
+def test_motorbike_needs_its_own_model_visibility_and_confidence():
+    pipe = FloodPipeline.__new__(FloodPipeline)
+    pipe.motorbike = None
+    pipe.detector = lambda img: [(3, 0.9, [10, 10, 70, 70]), (3, 0.9, [100, 20, 175, 100])]
+    img = np.zeros((100, 200, 3), np.uint8)
+    unsupported = pipe(img)
+    assert unsupported["status"] == "unsupported" and not unsupported["levels"]
+    assert all(v["level"] is None and not v["probs"] for v in unsupported["vehicles"])
+    pipe.motorbike = object()
+    pipe.bike_cfg = {"min_confidence": 0.8}
+    probs = iter([[0.1, 0.75, 0.15], [0, 0, 1], [0, 0.8, 0.2], [0, 0, 1]])
+    pipe.classify_motorbike = lambda crop: np.array(next(probs))
+    assert pipe(img)["status"] == "uncertain"
+    result = pipe(img)
+    assert result["levels"] == {"xe máy": 1} and result["level"] is None
+    assert not result["vehicles"][1]["visible"] and not result["vehicles"][1]["accepted"]
+
+
+def test_missing_or_wrong_motorbike_weights_leave_car_available(tmp_path, monkeypatch):
+    config = {"size": 224, "detector": "detect.onnx", "classifier": "car.onnx"}
+    (tmp_path / "deploy.json").write_text(json.dumps(config))
+    monkeypatch.setattr(pipeline, "VehicleDetector", lambda path: object())
+    monkeypatch.setattr(pipeline, "session", lambda path, **kw: path.name)
+    assert FloodPipeline(tmp_path).supported == ["ô tô"]
+    config.update(classifier="bike.onnx", sha256="wrong")
+    (tmp_path / "motorbike.json").write_text(json.dumps(config))
+    assert FloodPipeline(tmp_path).supported == ["ô tô"]
+    (tmp_path / "bike.onnx").write_bytes(b"wrong file")
+    pipe = FloodPipeline(tmp_path)
+    assert pipe.supported == ["ô tô"] and pipe.classifier == "car.onnx" and pipe.motorbike is None
 
 
 def test_tracker_keeps_identity_and_smooths():

@@ -1,0 +1,7 @@
+{
+  "classifier": "motorbike_fp32.onnx",
+  "sha256": "7a88976d688ed3c3ed016019f451bbecbb2d78dae7323f1b4cf732249cc942c4",
+  "size": 224,
+  "wheel_top": 0.45,
+  "min_confidence": 0.8
+}

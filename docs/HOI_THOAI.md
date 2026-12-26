@@ -1,6 +1,6 @@
 # Ghi lại hội thoại và cách làm tiếp
 
-Cập nhật ngày 25/12/2026. Đây là bản tóm tắt có cấu trúc, không phải chép nguyên văn.
+Cập nhật ngày 27/12/2026. Đây là bản tóm tắt quá trình phát triển.
 
 **Làm tiếp ở máy khác:** clone repo, mở Claude Code trong thư mục dự án rồi nhắn:
 
@@ -9,8 +9,8 @@ Cập nhật ngày 25/12/2026. Đây là bản tóm tắt có cấu trúc, khôn
 ## 1. Đang ở đâu
 
 - App tìm xe trong ảnh, ước lượng nước dâng tới đâu trên thân **ô tô** (mức 0–4), và từ chối trả lời khi không chắc.
-- **Chưa dùng được cho xe máy.** App vẽ khung xe máy nhưng không dùng để kết luận.
-- Dự án chưa xong. Đang chuẩn bị mở rộng sang xe máy.
+- Web đã hỗ trợ xe máy (mức 0–2) khi có `models/motorbike_fp32.onnx` và `models/motorbike.json` đúng phiên bản.
+- Mô hình xe máy lần hai đạt val và test. Video vẫn chỉ theo dõi ô tô. Xem [kết quả](TIEU_CHI_XE_MAY.md).
 
 ## 2. Hội thoại đã đi qua những gì
 
@@ -57,6 +57,12 @@ xe nhỏ trong ảnh. Điểm trên 505 ảnh test không đổi vì phần ch�
 ![Số nhãn và điểm](../reports/figures/label_curve.png)
 
 ## 4. Việc tiếp theo
+
+**Cập nhật 27/12/2026.** Đã hoàn tất huấn luyện lần hai, chấm test một lần, xuất ONNX và tích hợp web.
+Ưu tiên thu thập thêm ảnh ngập ở Việt Nam, nhất là xe chỉ ngập lốp. Cần có người duyệt nhãn và giữ riêng
+các trận ngập mới để đánh giá. Không dùng lại val hoặc test đã chấm để chọn mô hình tiếp theo.
+
+### Lịch sử các đợt đầu
 
 **Đã chốt (25/12/2026):** xe máy dùng 3 mức: 0 không ngập, 1 chỉ ngập lốp, 2 từ vành trở lên. Ô tô giữ 5 mức.
 
@@ -106,7 +112,7 @@ tập kiểm tra độc lập.
 - Chưa đưa báo cáo tổng kết `reports/BAO_CAO.md` lên GitHub.
 - App không bao giờ nói đường an toàn. Không chắc thì phải nói không chắc.
 - Không tự sửa nhãn người dùng đã duyệt. Thấy lạ thì hỏi.
-- Chọn mô hình bằng val, không dùng tập test để chọn.
+- Từ lần hai, chọn cấu hình bằng kiểm tra chéo trong train. Chỉ chấm val và test một lần theo tiêu chí đã chốt.
 
 ## 6. Chuẩn bị máy mới
 
@@ -130,6 +136,7 @@ Rồi cài thư viện, chọn **một** trong hai:
 | Chạy web demo | `.\.venv\Scripts\python.exe -m floodlevel.download` | Khoảng 150 MB |
 | Train tiếp | `.\.venv\Scripts\python.exe -m floodlevel.download --train`, rồi `.\.venv\Scripts\python.exe -m floodlevel.prepare` | Khoảng 430 MB |
 
+Để web hỗ trợ xe máy, chép thêm `models/motorbike_fp32.onnx` (668 MB) cùng file `models/motorbike.json` tương ứng.
 Ảnh Việt Nam đã nằm trong repo nên trang duyệt nhãn chạy được ngay. Riêng `reports/BAO_CAO.md` không công khai, cần thì
 tự chép từ máy cũ.
 
@@ -139,7 +146,7 @@ Kiểm tra máy mới đã ổn (cần bản cài đầy đủ):
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-Đủ file mô hình thì 55 test qua. Thiếu thì nhóm test API tự bỏ qua.
+Nếu thiếu mô hình ô tô hoặc bộ phát hiện xe, nhóm test API tự bỏ qua.
 
 ## 7. Lệnh hay dùng
 
@@ -150,6 +157,6 @@ Kiểm tra máy mới đã ổn (cần bản cài đầy đủ):
 | Gom ảnh xe máy | `floodlevel.collect --limit 200` |
 | Gom thêm từ Flickr qua Openverse, tối đa 100 MB cộng dồn | `floodlevel.openverse` |
 | Duyệt nhãn xe máy | `floodlevel.review --folder data/motorbike` |
-| Train, chấm xe máy | `floodlevel.motorbike` |
+| Xuất lại mô hình xe máy đã chốt | `floodlevel.export_motorbike` |
 | Chấm lại ảnh Việt Nam | `floodlevel.external` |
 | Đo số nhãn cần thiết | `floodlevel.label_curve` |
