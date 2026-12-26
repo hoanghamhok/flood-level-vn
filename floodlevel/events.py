@@ -14,6 +14,7 @@ from urllib.parse import unquote
 from .collect import append_csv, read_csv, split_of
 from .prepare import UnionFind
 
+AGENCIES = {"mehrnewsagency"}  # nhiều người chụp, nhiều nơi: cùng tên không có nghĩa là cùng trận ngập
 DROP = "bỏ"  # dính tới nhiều tập đã chốt: không dùng ở tập nào
 MAX_DAYS = 14
 PLACES = {
@@ -70,7 +71,7 @@ def describe(row: dict) -> dict:
 
 
 def same_event(a: dict, b: dict) -> bool:
-    if a["who"] and a["who"] == b["who"]:
+    if a["who"] and a["who"] == b["who"] and a["who"] not in AGENCIES:
         return True
     near = a["date"] and b["date"] and abs((a["date"] - b["date"]).days) <= MAX_DAYS
     if near and a["countries"] & b["countries"]:
@@ -99,7 +100,7 @@ def assign(new: list[dict], fixed: list[dict], external: list[dict]) -> list[dic
         members.setdefault(groups.find(i), []).append(i)
     out: list[dict] = [{}] * len(new)
     for ids in members.values():
-        name = min(new[i]["author"] for i in ids)
+        name = min(new[i]["author"] + (f" {new[i]['date'][:10]}" if info[i]["who"] in AGENCIES else "") for i in ids)
         splits = set().union(*(links[i] for i in ids))
         split = DROP if len(splits) > 1 else splits.pop() if splits else split_of(name)
         for i in ids:

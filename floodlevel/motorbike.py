@@ -1,6 +1,6 @@
 """Phân mức ngập cho xe máy, 3 mức: 0 không ngập, 1 chỉ ngập lốp, 2 từ vành trở lên.
 
-python -m floodlevel.motorbike           thử các cấu hình đã chốt, chọn theo val, xét tiêu chí
+python -m floodlevel.motorbike           chọn cấu hình bằng kiểm tra chéo trong train, xét val một lần
 python -m floodlevel.motorbike --test    chấm một lần trên test và ảnh Việt Nam, chỉ khi val đã đạt
 
 Nhãn người duyệt (cột `review`) luôn được ưu tiên. Xe chưa ai duyệt thì dùng nhãn trong claude_labels.csv nếu có; báo
@@ -16,6 +16,7 @@ import numpy as np
 import pandas as pd
 import torch
 from sklearn.metrics import confusion_matrix
+from sklearn.model_selection import StratifiedGroupKFold
 
 from .augment import augment
 from .collect import OUT, split_of
@@ -34,6 +35,8 @@ MIN_TRAIN = 100
 MIN_PER_LEVEL, MIN_GROUPS, MIN_F1, MIN_RECALL, MAX_DROP = 10, 3, 0.65, 0.5, 0.15
 GRID = [(lr, epochs) for lr in (3e-5, 1e-4) for epochs in (15, 30)]
 SEEDS = (0, 1, 2)
+VIEWS = (0.0, 0.45)  # hai cách cắt: cả xe, và chỉ phần bánh xe (bỏ 45% phía trên của khung)
+FOLDS = 5
 
 
 def to_three(level):
@@ -54,8 +57,8 @@ def load_labels(folder) -> pd.DataFrame:
     df = pd.read_csv(folder / "labels.csv", dtype={"review": str})
     df = df[df.kind == "xe máy"].assign(source="người")
     df["review"] = df.review.fillna("")
-    drafts = folder / "claude_labels.csv"
-    if drafts.exists():
+    drafts = next((folder / f for f in ("claude_labels_2.csv", "claude_labels.csv") if (folder / f).exists()), None)
+    if drafts:  # claude_labels_2.csv: Claude đã duyệt lại lần hai
         extra = pd.read_csv(drafts, dtype={"label": str}).set_index(BOX).label
         found = pd.Series(extra.reindex(pd.MultiIndex.from_frame(df[BOX])).values, index=df.index)
         empty = (df.review == "") & found.notna()
@@ -74,13 +77,19 @@ def load_labels(folder) -> pd.DataFrame:
     return df.assign(level=to_three(df.review.astype(int)), split=split).reset_index(drop=True)
 
 
-def load_crops(df: pd.DataFrame, folder) -> torch.Tensor:
+def load_crops(df: pd.DataFrame, folder, top: float = 0.0) -> torch.Tensor:
+    """Ảnh cắt theo khung xe, bỏ phần `top` phía trên của khung."""
     out = []
     for r in df.itertuples():
         img = cv2.imdecode(np.fromfile(folder / "images" / r.file, np.uint8), cv2.IMREAD_COLOR)
-        crop = cv2.resize(img[r.y1 : r.y2, r.x1 : r.x2], (CACHE, CACHE), interpolation=cv2.INTER_AREA)
+        y1 = int(r.y1 + top * (r.y2 - r.y1))
+        crop = cv2.resize(img[y1 : r.y2, r.x1 : r.x2], (CACHE, CACHE), interpolation=cv2.INTER_AREA)
         out.append(cv2.cvtColor(crop, cv2.COLOR_BGR2RGB))
     return torch.from_numpy(np.stack(out)).permute(0, 3, 1, 2).contiguous()
+
+
+def load_views(df: pd.DataFrame, folder, dev) -> list[torch.Tensor]:
+    return [load_crops(df, folder, top).to(dev) for top in VIEWS]
 
 
 def from_car(car: FloodNet, backbone: str) -> FloodNet:
@@ -100,11 +109,26 @@ def train(model, x, y, epochs: int, lr: float, batch: int = BATCH) -> None:
     batch = min(batch, len(x))
     steps = len(x) // batch
     total = max(1, epochs * steps)
-    trainer = Trainer(model, y, lr, total, max(1, total // 10), 0.05, LEVELS)
+    # Không dùng AMP: đo trên GTX 1660 Ti, ConvNeXt chạy fp16 chậm gấp ba fp32.
+    trainer = Trainer(model, y, lr, total, max(1, total // 10), 0.05, LEVELS, amp=False)
     model.train()
     for _ in range(epochs):
         for idx in torch.randperm(len(x), device=x.device)[: steps * batch].split(batch):
             trainer.step(augment(x[idx].float() / 255, SIZE), y[idx])
+
+
+def load_models(path, dev) -> list[list[FloodNet]]:
+    """Các mô hình theo từng cách cắt, cùng thứ tự với VIEWS."""
+    ckpt = torch.load(path, map_location="cpu", weights_only=True)
+    if tuple(ckpt["config"]["views"]) != VIEWS:
+        raise ValueError("File mô hình được train với cách cắt ảnh khác")
+
+    def build(state):
+        model = FloodNet(ckpt["config"]["backbone"], "softmax", pretrained=False, classes=LEVELS)
+        model.load_state_dict(state)
+        return model.to(dev).eval()
+
+    return [[build(state) for state in states] for states in ckpt["states"]]
 
 
 def score(y, pred) -> dict:
@@ -161,30 +185,39 @@ def compare(df, folder, car, bike, dev, common: int | None = None, val_f1: float
                always_most_common=float(np.bincount(y).max() / len(y)),
                car_model=score(y, merge(predict(car, x, SIZE)).argmax(1)))
     if bike is not None:
-        pred = predict(bike, x, SIZE).argmax(1)
+        pred = vote(bike, load_views(df, folder, dev)).argmax(1)
         out["motorbike_model"] = score(y, pred)
         if common is not None:
             out["gate"] = gate(y, pred, merge(predict(car, x, SIZE)).argmax(1), common, df.group.values, val_f1)
     return out
 
 
-def select(tr, va, car, backbone: str, dev) -> tuple[FloodNet, dict, list[dict]]:
-    """Train mọi cấu hình đã chốt; chọn theo macro-F1 trung bình các seed trên val, trả về mô hình của seed đầu."""
-    x, y = load_crops(tr, OUT).to(dev), torch.tensor(tr.level.values, device=dev)
-    xva, runs, best = load_crops(va, OUT).to(dev), [], None
+def vote(models: list[list[FloodNet]], views) -> np.ndarray:
+    """Trung bình xác suất của mọi mô hình: mỗi cách cắt ảnh có vài mô hình khác seed."""
+    return np.mean([predict(m, x, SIZE) for group, x in zip(models, views, strict=True) for m in group], axis=0)
+
+
+def fit(x, y, car, backbone: str, lr: float, epochs: int, seed: int) -> FloodNet:
+    seed_all(seed)
+    model = from_car(car, backbone).to(x.device)
+    train(model, x, y, epochs, lr)
+    return model
+
+
+def tune(tr, car, backbone: str, dev) -> tuple[dict, list[dict]]:
+    """Chọn cấu hình bằng kiểm tra chéo theo trận ngập, chỉ trong tập train. Không đụng tới val."""
+    views, y = load_views(tr, OUT, dev), tr.level.values
+    folds = list(StratifiedGroupKFold(FOLDS, shuffle=True, random_state=0).split(y, y, tr.group.values))
+    runs = []
     for lr, epochs in GRID:
-        f1, first = [], None
-        for seed in SEEDS:
-            seed_all(seed)
-            bike = from_car(car, backbone).to(dev)
-            train(bike, x, y, epochs, lr)
-            f1.append(macro_f1(va.level.values, predict(bike, xva, SIZE).argmax(1)))
-            first = first or bike.cpu()
-        runs.append(dict(lr=lr, epochs=epochs, seed=SEEDS[0], val_macro_f1=f1, mean=float(np.mean(f1))))
+        pred = np.zeros(len(y), int)
+        for a, b in folds:
+            target = torch.tensor(y[a], device=dev)
+            models = [[fit(x[a], target, car, backbone, lr, epochs, SEEDS[0])] for x in views]
+            pred[b] = vote(models, [x[b] for x in views]).argmax(1)
+        runs.append(dict(lr=lr, epochs=epochs, cv_macro_f1=macro_f1(y, pred), cv=score(y, pred)))
         print(json.dumps(runs[-1]), flush=True)
-        if best is None or runs[-1]["mean"] > best[1]["mean"]:
-            best = first, runs[-1]
-    return best[0].to(dev), best[1], runs
+    return max(runs, key=lambda r: r["cv_macro_f1"]), runs
 
 
 def main(argv=None) -> int:
@@ -200,7 +233,7 @@ def main(argv=None) -> int:
         if not MODEL.exists() or not val.get("gate", {}).get("passed") or "test" in report:
             print("Không chạy test: chưa có mô hình đạt tiêu chí trên val, hoặc đã chạy test cho mô hình này rồi.")
             return 1
-        bike = load_checkpoint(MODEL, dev)[0]
+        bike = load_models(MODEL, dev)
         df = load_labels(OUT)
         report["test"] = compare(df[df.split == "test"], OUT, car, bike, dev, report["common"], val["gate"]["macro_f1"])
         report["vietnam"] = compare(load_labels(EXT), EXT, car, bike, dev)
@@ -214,10 +247,15 @@ def main(argv=None) -> int:
         if len(tr) < MIN_TRAIN or tr.level.nunique() < LEVELS or not len(va):
             print(f"Chưa đủ nhãn: cần ít nhất {MIN_TRAIN} xe train đủ 3 mức và có xe val. Hãy gom và duyệt thêm.")
             return 1
-        bike, chosen, runs = select(tr, va, car, ckpt["config"]["backbone"], dev)
-        config = dict(backbone=ckpt["config"]["backbone"], head="softmax", classes=LEVELS, size=SIZE, start=CAR,
-                      **{k: chosen[k] for k in ("lr", "epochs", "seed")})
-        torch.save(dict(state={k: v.cpu() for k, v in bike.state_dict().items()}, config=config), MODEL)
+        backbone = ckpt["config"]["backbone"]
+        chosen, runs = tune(tr, car, backbone, dev)
+        config = dict(backbone=backbone, head="softmax", classes=LEVELS, size=SIZE, start=CAR, seeds=SEEDS, views=VIEWS,
+                      lr=chosen["lr"], epochs=chosen["epochs"])
+        y = torch.tensor(tr.level.values, device=dev)
+        bike = [[fit(x, y, car, backbone, config["lr"], config["epochs"], seed) for seed in SEEDS]
+                for x in load_views(tr, OUT, dev)]
+        states = [[{k: v.cpu() for k, v in m.state_dict().items()} for m in group] for group in bike]
+        torch.save(dict(states=states, config=config), MODEL)
         # Mô hình mới thì điểm test cũ không còn đúng.
         common = int(tr.level.mode()[0])
         report = dict(config=config, train=len(tr), train_counts=np.bincount(tr.level, minlength=LEVELS).tolist(),

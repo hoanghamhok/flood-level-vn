@@ -68,3 +68,41 @@ dùng để xét một lần, nên đợt sau cần thêm trận ngập mới v�
 
 Nhãn cũng là một nghi vấn: 9 trong 11 xe mức 1 của val là ca khó, Claude ghi không chắc khi gán. Trên val, mô hình sai 9 trong
 16 ca khó và 6 trong 30 ca còn lại. Nên có người duyệt các ca `hard` trước khi train lại.
+
+## Lần thử thứ hai: quy trình chốt trước khi train (26/12/2026)
+
+Các ngưỡng đạt ở trên **giữ nguyên**. Chỉ đổi dữ liệu và cách train, viết ra trước khi có mô hình mới:
+
+- **Val mới** chỉ gồm trận ngập chưa từng dùng ở tập nào. Val cũ đã bị xét một lần nên chuyển sang train. Test giữ nguyên
+  danh sách ảnh và vẫn chưa được chấm.
+- **Nhãn** lấy từ `claude_labels_2.csv`: Claude chấm lại 212 xe mà không nhìn nhãn cũ hay dự đoán của mô hình, gồm mọi xe
+  mức 1, mọi ca không chắc, toàn bộ test và 40 xe ngẫu nhiên. Hai lượt khớp 90% trong 164 xe có mức ở cả hai lượt (kappa có
+  trọng số 0,90; riêng test 96%). Xe lệch được chấm lần ba, lấy mức có 2 trong 3 lượt đồng ý, không có thì bỏ.
+- **Cách cắt ảnh**: dùng hai cách cùng lúc, cả xe và chỉ phần bánh xe (bỏ 45% phía trên khung). Chọn bằng kiểm tra chéo trên
+  252 xe của train cũ và val cũ, 2 seed: macro-F1 cả xe 0,67, phần bánh xe 0,68, gộp cả hai 0,70. Chênh lệch nhỏ, riêng việc
+  đổi seed đã làm điểm lệch tới 0,035, nên chưa chắc cách gộp thực sự tốt hơn. Các điểm này không phải điểm val.
+- **Chọn cấu hình** bằng kiểm tra chéo 5 phần theo trận ngập, chỉ trong train. Vẫn 4 cấu hình cũ. Val không dùng để chọn.
+- **Mô hình được xét** là trung bình xác suất của 6 mô hình (2 cách cắt, mỗi cách seed 0, 1, 2), train trên toàn bộ train với cấu hình đó. Không
+  chọn seed. Lần trước ba seed lệch nhau tới 0,10 nên lấy trung bình để bớt phụ thuộc may rủi.
+- Chấm val mới **một lần**. Đạt thì commit rồi chạy test một lần. Không đạt thì dừng, không thử cấu hình khác trên val này.
+
+### Bộ dữ liệu đã khóa cho lần thử thứ hai
+
+| Tập | Mức 0 | Mức 1 | Mức 2 | Nhóm trận ngập |
+|---|---|---|---|---|
+| train | 124 | 69 | 65 | 78 |
+| val | 107 | 24 | 17 | 40 (theo mức: 33 / 12 / 9) |
+| test | 22 | 11 | 15 | 15, cùng danh sách ảnh như trước |
+
+- SHA-256 (16 ký tự đầu): `labels.csv` 1b1074af26bf197a, `claude_labels_2.csv` 99d9e6e9e525c332, `splits.csv`
+  ab46925fff348d4d, nội dung 351 ảnh 3fdad26979abbbee.
+- Quy tắc chia, định trước khi train: mọi trận ngập mới không dính ảnh cũ đều vào val, không chọn lọc thêm. Trận dính train
+  thì vào train, dính test thì bỏ. Các ảnh lũ Iran tháng 3 và 4/2019 của nhiều người chụp được gộp thành một nhóm.
+- Ảnh mới lấy từ Wikimedia Commons và hãng tin Mehr (Iran, trang ghi CC BY 4.0). Vài ảnh Tasnim trên Commons còn chờ
+  Commons kiểm tra giấy phép; ảnh chỉ dùng trên máy, không đưa lên repo.
+- Mỗi xe mới được Claude xem hai lượt, lượt hai xáo trộn và không nhìn nhãn cũ. Ở 149 xe có mức ở cả hai lượt, hai lượt khớp
+  hết; 9 xe lệch giữa có mức và không rõ được xem lần ba. Hai lượt đều do Claude chấm trong cùng một ngày, nên con số này
+  chỉ cho thấy sự nhất quán, không chứng minh nhãn đúng. 4 xe cuối chỉ được xem lại bằng ảnh phóng to.
+
+Điểm yếu của val này: phần lớn xe mức 1 và 2 chụp ở Iran, 15 trong 41 xe mức 1 và 2 từ một trận lũ năm 2019, và mức 0 chiếm
+72%. Val thiếu cảnh Việt Nam bị ngập.

@@ -50,11 +50,12 @@ def load_split(df, images, column: str, split: str, device):
 class Trainer:
     """Tối ưu hóa dùng chung cho mọi thí nghiệm: AdamW, warmup rồi giảm theo cosine, AMP, cắt gradient."""
 
-    def __init__(self, model, ytr, lr: float, total: int, warm: int, smoothing: float, classes: int = 5):
+    def __init__(self, model, ytr, lr: float, total: int, warm: int, smoothing: float, classes: int = 5,
+                 amp: bool = True):
         head = list(model.net.classifier.parameters())
         head_ids = {id(p) for p in head}
         body = [p for p in model.parameters() if id(p) not in head_ids]
-        self.model, self.smoothing, self.cuda = model, smoothing, ytr.is_cuda
+        self.model, self.smoothing, self.cuda = model, smoothing, ytr.is_cuda and amp
         self.opt = torch.optim.AdamW([dict(params=body, lr=lr), dict(params=head, lr=lr * 10)], weight_decay=0.05)
         self.sched = torch.optim.lr_scheduler.LambdaLR(
             self.opt, lambda s: min(1, (s + 1) / warm) * 0.5 * (1 + math.cos(math.pi * min(1, s / total))))

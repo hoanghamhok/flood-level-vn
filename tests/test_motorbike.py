@@ -186,3 +186,74 @@ def test_gate_needs_every_condition():
     }
     for name, result in failed.items():
         assert not result["passed"] and not result["checks"][name], name
+
+
+def test_second_review_replaces_first(tmp_path):
+    pytest.importorskip("torch")
+    from floodlevel.motorbike import load_labels
+
+    (tmp_path / "sources.csv").write_text("file,license,author,page\na.jpg,CC0,An,p\n", "utf-8")
+    (tmp_path / "labels.csv").write_text(
+        "file,kind,x1,y1,x2,y2,level,labeler,review\na.jpg,xe máy,0,0,9,9,2,model-draft,\n", "utf-8")
+    for name, level in [("claude_labels.csv", 0), ("claude_labels_2.csv", 1)]:
+        (tmp_path / name).write_text(f"file,x1,y1,x2,y2,label\na.jpg,0,0,9,9,{level}\n", "utf-8")
+    assert load_labels(tmp_path).level.tolist() == [1]
+
+
+def test_vote_averages_probabilities(monkeypatch):
+    pytest.importorskip("torch")
+    from floodlevel import motorbike
+
+    monkeypatch.setattr(motorbike, "predict", lambda model, x, size: np.array(model))
+    assert motorbike.vote([[[[0.6, 0.4, 0.0]]], [[[0.1, 0.8, 0.1]]]], [None, None]).argmax(1).tolist() == [1]
+
+
+def test_tune_keeps_events_apart(monkeypatch):
+    torch = pytest.importorskip("torch")
+    from floodlevel import motorbike
+
+    n = 60
+    tr = pd.DataFrame(dict(level=np.tile([0, 1, 2], n // 3), group=[f"trận {i // 6}" for i in range(n)]))
+    seen = []
+
+    def fit(x, y, car, backbone, lr, epochs, seed):
+        seen.append(set(x.tolist()))
+        return lr
+
+    def predict(lr, x, size):  # chỉ một mức học đoán đúng
+        trained = seen[-1]
+        assert not {i // 6 for i in x.tolist()} & {i // 6 for i in trained}
+        return np.eye(3)[x.numpy() % 3 if lr == 1e-4 else np.zeros(len(x), int)]
+
+    monkeypatch.setattr(motorbike, "load_crops", lambda df, folder, top: torch.arange(len(df)))
+    monkeypatch.setattr(motorbike, "fit", fit)
+    monkeypatch.setattr(motorbike, "predict", predict)
+    best, runs = motorbike.tune(tr, None, "x", "cpu")
+    assert best["lr"] == 1e-4 and best["cv_macro_f1"] == 1 and len(runs) == len(motorbike.GRID)
+
+
+@pytest.mark.parametrize("report", [{}, {"val": {"gate": {"passed": False}}},
+                                    {"val": {"gate": {"passed": True}}, "test": {}}])
+def test_test_split_stays_locked(tmp_path, monkeypatch, report):
+    pytest.importorskip("torch")
+    from floodlevel import motorbike
+
+    monkeypatch.setattr(motorbike, "REPORT", tmp_path / "r.json")
+    monkeypatch.setattr(motorbike, "MODEL", tmp_path / "m.pt")
+    monkeypatch.setattr(motorbike, "load_checkpoint", lambda path, dev: (None, {}))
+    monkeypatch.setattr(motorbike, "load_labels", lambda folder: pytest.fail("đã đọc nhãn test"))
+    (tmp_path / "m.pt").write_bytes(b"")
+    (tmp_path / "r.json").write_text(json.dumps(report), "utf-8")
+    assert motorbike.main(["--test"]) == 1
+
+
+def test_wheel_view_keeps_lower_part(tmp_path):
+    pytest.importorskip("torch")
+    from floodlevel.motorbike import load_crops
+
+    img = np.zeros((100, 60, 3), np.uint8)
+    img[45:] = 255  # nửa trên đen, phần bánh xe trắng
+    (tmp_path / "images").mkdir()
+    cv2.imwrite(str(tmp_path / "images" / "a.png"), img)
+    df = pd.DataFrame([dict(file="a.png", x1=0, y1=0, x2=60, y2=100)])
+    assert load_crops(df, tmp_path, 0.45).min() == 255 and load_crops(df, tmp_path).min() == 0
