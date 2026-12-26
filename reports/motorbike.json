@@ -17,6 +17,7 @@
     "lr": 0.0001,
     "epochs": 15
   },
+  "checkpoint_sha256": "ba4f55aaebf81043d306bdd66ad1522b4a2b88550c2324ba8d70dee5e13b439e",
   "train": 258,
   "train_counts": [
     124,
@@ -248,6 +249,169 @@
       "lead_over_common_ci90": [
         0.32530361272217206,
         0.5286083751795707
+      ]
+    }
+  },
+  "test": {
+    "n": 48,
+    "counts": [
+      22,
+      11,
+      15
+    ],
+    "photos": 37,
+    "label_sources": {
+      "claude": 48
+    },
+    "always_most_common": 0.4583333333333333,
+    "car_model": {
+      "n": 48,
+      "accuracy": 0.6458333333333334,
+      "macro_f1": 0.5227148330596606,
+      "mae": 0.4583333333333333,
+      "qwk": 0.5682967959527825,
+      "within_one": 0.8958333333333334,
+      "under_rate": 0.3333333333333333,
+      "severe_under_rate": 0.10416666666666667,
+      "missed_danger": 0.4666666666666667,
+      "confusion": [
+        [
+          22,
+          0,
+          0
+        ],
+        [
+          9,
+          1,
+          1
+        ],
+        [
+          5,
+          2,
+          8
+        ]
+      ]
+    },
+    "motorbike_model": {
+      "n": 48,
+      "accuracy": 0.875,
+      "macro_f1": 0.8484126984126984,
+      "mae": 0.125,
+      "qwk": 0.9169070975187537,
+      "within_one": 1.0,
+      "under_rate": 0.125,
+      "severe_under_rate": 0.0,
+      "missed_danger": 0.13333333333333333,
+      "confusion": [
+        [
+          22,
+          0,
+          0
+        ],
+        [
+          4,
+          7,
+          0
+        ],
+        [
+          0,
+          2,
+          13
+        ]
+      ]
+    },
+    "gate": {
+      "passed": true,
+      "checks": {
+        "enough_data": true,
+        "macro_f1": true,
+        "recall": true,
+        "beats_car": true,
+        "beats_common": true,
+        "close_to_val": true
+      },
+      "macro_f1": 0.8484126984126984,
+      "recall": [
+        1.0,
+        0.6363636363636364,
+        0.8666666666666667
+      ],
+      "lead_over_car_ci90": [
+        0.22778021762554457,
+        0.4461022155948625
+      ],
+      "lead_over_common_ci90": [
+        0.537306205090732,
+        0.7315087505087505
+      ]
+    }
+  },
+  "vietnam": {
+    "n": 18,
+    "counts": [
+      3,
+      11,
+      4
+    ],
+    "photos": 9,
+    "label_sources": {
+      "người": 18
+    },
+    "always_most_common": 0.6111111111111112,
+    "car_model": {
+      "n": 18,
+      "accuracy": 0.7777777777777778,
+      "macro_f1": 0.7999999999999999,
+      "mae": 0.2222222222222222,
+      "qwk": 0.7446808510638298,
+      "within_one": 1.0,
+      "under_rate": 0.05555555555555555,
+      "severe_under_rate": 0.0,
+      "missed_danger": 0.25,
+      "confusion": [
+        [
+          3,
+          0,
+          0
+        ],
+        [
+          0,
+          8,
+          3
+        ],
+        [
+          0,
+          1,
+          3
+        ]
+      ]
+    },
+    "motorbike_model": {
+      "n": 18,
+      "accuracy": 0.7777777777777778,
+      "macro_f1": 0.7999999999999999,
+      "mae": 0.2222222222222222,
+      "qwk": 0.7446808510638298,
+      "within_one": 1.0,
+      "under_rate": 0.05555555555555555,
+      "severe_under_rate": 0.0,
+      "missed_danger": 0.25,
+      "confusion": [
+        [
+          3,
+          0,
+          0
+        ],
+        [
+          0,
+          8,
+          3
+        ],
+        [
+          0,
+          1,
+          3
+        ]
       ]
     }
   }

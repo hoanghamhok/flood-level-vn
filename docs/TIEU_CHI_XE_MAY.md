@@ -137,3 +137,39 @@ Cả 148 nhãn đều do Claude gán. Hai lần huấn luyện dùng hai tập v
 chênh lệch điểm cho việc đổi cách huấn luyện.
 
 Đây là cấu hình được chốt trước khi chạy test. Tất cả ngưỡng đánh giá giữ nguyên.
+
+### Lần hai đạt tiêu chí trên test (27/12/2026)
+
+Đã chốt cấu hình tại commit `ad319fd`, sau đó chấm test đúng một lần. Có 48 xe trong 37 ảnh thuộc 15 nhóm
+trận ngập. Mô hình đoán đúng 42/48 xe (87,5%). Cả 48 nhãn test đều do Claude gán, chưa có người duyệt.
+
+| Tiêu chí trên test | Kết quả | Đạt? |
+|---|---|---|
+| Đủ dữ liệu từng mức và số nhóm | 22 / 11 / 15 xe, mỗi mức có ít nhất 3 nhóm | Có |
+| Macro-F1 ít nhất 0,65 | 0,8484 | Có |
+| Nhận ra ít nhất một nửa số xe ở mỗi mức | 22/22 (100%), 7/11 (63,6%), 13/15 (86,7%) | Có |
+| Hơn mô hình ô tô gộp mức (0,5227) | Khoảng tin cậy 90% của chênh lệch từ +0,228 đến +0,446 | Có |
+| Hơn cách luôn đoán mức 0 | Khoảng tin cậy 90% của chênh lệch từ +0,537 đến +0,732 | Có |
+| Macro-F1 không thấp hơn val quá 0,15 | Cao hơn val 0,121 | Có |
+
+**Cả 6 lỗi đều báo thấp một mức.** Bốn xe chỉ ngập lốp bị báo không ngập. Hai xe ngập từ vành trở lên bị báo
+chỉ ngập lốp. Kết quả này đo trên từng khung xe đã cắt sẵn, trước khi áp dụng điều kiện từ chối của web.
+
+### Ảnh Việt Nam và bản demo
+
+Trên 18 xe có người duyệt nhãn trong 9 ảnh Việt Nam, cả mô hình xe máy và mô hình ô tô gộp mức đều đúng
+14/18 xe (macro-F1 0,800). Mẫu nhỏ này chưa cho thấy lợi thế của mô hình riêng ở Việt Nam.
+
+Khi gửi 9 ảnh gốc qua `POST /predict`, 18 khung xe máy trùng khớp với khung đã duyệt. Web dùng ngưỡng 0,80
+như với ô tô, đồng thời kiểm tra phần dưới xe có nhìn thấy không. Điểm xe máy là xác suất lớn nhất sau khi lấy
+trung bình 6 mô hình, chưa hiệu chỉnh trên dữ liệu Việt Nam. Không điều chỉnh ngưỡng theo kết quả test.
+
+| Kết quả từ API | Số xe |
+|---|---:|
+| Có kết luận đúng | 8 |
+| Có kết luận sai (ngập lốp bị báo tới vành) | 1 |
+| Điểm dưới 0,80, không kết luận | 8 |
+| Bị che hoặc cắt khung, không kết luận | 1 |
+
+Xem [kết quả đầy đủ](../reports/motorbike.json) và [đối chiếu ONNX với PyTorch](../reports/export_motorbike.json).
+Để đánh giá các phiên bản sau cần một tập test mới, tách theo trận ngập, ưu tiên ảnh Việt Nam có người duyệt nhãn.
