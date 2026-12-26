@@ -106,3 +106,34 @@ Các ngưỡng đạt ở trên **giữ nguyên**. Chỉ đổi dữ liệu và 
 
 Điểm yếu của val này: phần lớn xe mức 1 và 2 chụp ở Iran, 15 trong 41 xe mức 1 và 2 từ một trận lũ năm 2019, và mức 0 chiếm
 72%. Val thiếu cảnh Việt Nam bị ngập.
+
+### Lần hai đạt tiêu chí trên val (27/12/2026)
+
+Kiểm tra chéo 5 phần trên 258 xe thuộc 78 nhóm trận ngập của tập train. Mỗi phần dùng cả hai cách cắt với seed 0.
+
+| Tốc độ học | Số vòng | Macro-F1 kiểm tra chéo |
+|---|---:|---:|
+| 0,00003 | 15 | 0,7092 |
+| 0,00003 | 30 | 0,6879 |
+| **0,0001** | **15** | **0,7130** |
+| 0,0001 | 30 | 0,6700 |
+
+Chốt ConvNeXt-Tiny, tốc độ học 0,0001, 15 vòng. Huấn luyện lại trên cả 258 xe, lấy trung bình xác suất của
+6 mô hình (cả xe và phần bánh, mỗi cách dùng seed 0, 1, 2). File `models/motorbike.pt` chỉ lưu trên máy.
+SHA-256 của file là `ba4f55aaebf81043d306bdd66ad1522b4a2b88550c2324ba8d70dee5e13b439e`.
+
+Chấm một lần trên 148 xe trong 119 ảnh thuộc 40 nhóm trận ngập mới. Mô hình đoán đúng 123/148 xe (83,1%).
+
+| Tiêu chí trên val | Kết quả | Đạt? |
+|---|---|---|
+| Đủ dữ liệu từng mức | 107 / 24 / 17 xe thuộc 33 / 12 / 9 nhóm | Có |
+| Macro-F1 ít nhất 0,65 | 0,7275 | Có |
+| Nhận ra ít nhất một nửa số xe ở mỗi mức | 97/107 (90,7%), 12/24 (50%), 14/17 (82,4%) | Có |
+| Hơn mô hình ô tô gộp mức (0,5935) | Khoảng tin cậy 90% của chênh lệch từ +0,026 đến +0,230 | Có |
+| Hơn cách luôn đoán mức 0 | Khoảng tin cậy 90% của chênh lệch từ +0,325 đến +0,529 | Có |
+
+Mức 1 vừa đủ ngưỡng. Trong 24 xe chỉ ngập lốp, mô hình báo 8 xe không ngập và 4 xe ngập từ vành trở lên.
+Cả 148 nhãn đều do Claude gán. Hai lần huấn luyện dùng hai tập val khác nhau nên không thể quy trực tiếp
+chênh lệch điểm cho việc đổi cách huấn luyện.
+
+Đây là cấu hình được chốt trước khi chạy test. Tất cả ngưỡng đánh giá giữ nguyên.
