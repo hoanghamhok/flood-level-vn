@@ -173,3 +173,19 @@ trung bình 6 mô hình, chưa hiệu chỉnh trên dữ liệu Việt Nam. Khô
 
 Xem [kết quả đầy đủ](../reports/motorbike.json) và [đối chiếu ONNX với PyTorch](../reports/export_motorbike.json).
 Để đánh giá các phiên bản sau cần một tập test mới, tách theo trận ngập, ưu tiên ảnh Việt Nam có người duyệt nhãn.
+
+### Đối chiếu lại trước khi đưa vào main (27/12/2026)
+
+Lần train bắt đầu tối 26/12 bị ngắt khi mới xong 2 trong 4 cấu hình, rồi được chạy lại từ đầu ngày 27/12. Hai cấu hình đầu
+cho điểm kiểm tra chéo giống hệt ở cả hai lần. Kiểm tra lại độc lập cho kết quả:
+
+- Train lại đúng cấu hình đã chốt cho ra trọng số trùng với `motorbike.pt` ở cả 6 mô hình (lệch dưới 0,0000005).
+  Các mô hình này không được dùng để chọn hay chấm gì thêm.
+- Nhãn, danh sách tập và 351 ảnh trùng mã với bản đã khóa trước khi train.
+- Không có nhóm trận ngập nào nằm ở hai tập. So dHash 256 bit, kể cả ảnh lật ngang, không có cặp ảnh nào giữa train, val,
+  test và `data/external` lệch từ 50 bit trở xuống.
+- Tính lại val từ file mô hình cho đúng các số trong báo cáo. Test không được chạy lại.
+
+Khoảng tin cậy 95% của macro-F1: val 0,59–0,81 (lấy mẫu lại theo trận ngập), test 0,72–0,95. Dự đoán từng xe trên test
+không được lưu, nên khoảng của test chỉ lấy mẫu lại theo xe và có thể hẹp hơn thực tế. Hai khoảng chồng lên nhau, nên
+điểm test cao hơn val không có nghĩa là mô hình tốt hơn mức val cho thấy.

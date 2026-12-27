@@ -4,25 +4,38 @@ Web tìm xe trong ảnh và ước lượng mực nước tại từng xe. Ô t�
 1 chỉ ngập lốp, 2 từ vành trở lên). Cùng một số mức có thể ứng với hai độ sâu khác nhau ở hai loại xe.
 App từ chối kết luận khi điểm thấp, xe bị cắt khung hoặc phần dưới xe bị che.
 
-**Bản thử nghiệm.** Không dùng kết quả để quyết định đường có an toàn hay không. Trên 48 xe máy test do AI
-gán nhãn, mô hình đúng 42 xe, cả 6 lỗi đều báo thấp một mức. Với 18 xe máy đã được người duyệt ở Việt Nam,
-bản demo đưa ra kết luận cho 9 xe và đúng 8 xe. [Chi tiết đánh giá và giới hạn](docs/TIEU_CHI_XE_MAY.md).
+**Bản thử nghiệm.** Không dùng kết quả để quyết định có đi qua đường ngập hay không. Mức 0 chỉ nói về chỗ chiếc xe
+đang đứng, nơi khác trong ảnh vẫn có thể ngập.
+
+| | Ô tô (5 mức) | Xe máy (3 mức) |
+|---|---|---|
+| Đoán đúng trên tập test | 78,8% của 505 ảnh | 42/48 xe, cả 6 lỗi đều báo thấp một mức |
+| Tập val | | 123/148 xe, macro-F1 0,727 (khoảng tin cậy 95%: 0,59–0,81) |
+| Nguồn nhãn | Bộ STURM-FloodDepth | Do Claude gán, chưa có người duyệt |
+
+- **Xe máy yếu nhất ở mức 1.** Khi nước chỉ ngập lốp, mô hình nhận ra 12/24 xe trên val và 7/11 xe trên test.
+- **Ít ảnh Việt Nam.** Với 18 xe máy đã được người duyệt, bản demo kết luận cho 9 xe và đúng 8 xe.
+- Xe buýt và xe tải chỉ được vẽ khung, không có kết luận.
+
+[Chi tiết đánh giá và giới hạn của phần xe máy](docs/TIEU_CHI_XE_MAY.md).
 
 ## Chạy web demo
+
+Cần Python 3.12. Trên máy mới, tạo môi trường và tải mô hình (không cần PyTorch):
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-serve.txt
+.\.venv\Scripts\python.exe -m floodlevel.download
+```
+
+Lệnh cuối tải bộ phát hiện xe và mô hình ô tô (khoảng 150 MB), vì file mô hình không nằm trong repo. Rồi chạy web:
 
 ```powershell
 .\.venv\Scripts\python.exe -m uvicorn floodlevel.server:app --port 8000
 ```
 
 Mở <http://localhost:8000>. Tài liệu API ở <http://localhost:8000/docs>.
-
-Trên máy mới, chỉ để chạy demo: `pip install -r requirements-serve.txt` (không cần PyTorch).
-
-File mô hình không nằm trong repo. Lệnh sau tải bộ phát hiện xe và phân mức ô tô (khoảng 150 MB).
-
-```powershell
-python -m floodlevel.download
-```
 
 Để dùng thêm xe máy trên máy mới, chép `models/motorbike_fp32.onnx` (668 MB) từ máy đã huấn luyện,
 giữ đúng file `models/motorbike.json` đi kèm rồi khởi động lại web. File ONNX xe máy chưa có trong lệnh tải.
@@ -86,15 +99,19 @@ Xem [quy trình và tiêu chí](docs/TIEU_CHI_XE_MAY.md) trước khi chuẩn b�
 | `floodlevel/collect.py` | Gom ảnh xe máy ngập từ Wikimedia Commons: `python -m floodlevel.collect` |
 | `floodlevel/openverse.py` | Gom ảnh xe máy ngập từ Flickr qua Openverse, tự dừng khi hết lượt hoặc đủ 100 MB |
 | `floodlevel/commons.py` | Rà các thể loại lũ lụt trên Wikimedia, dò xe máy trên ảnh nhỏ trước khi tải ảnh lớn |
+| `floodlevel/mehr.py` | Gom ảnh lũ của hãng tin Mehr (Iran), tối đa 100 MB mỗi đợt |
 | `floodlevel/events.py` | Xếp ảnh cùng một trận ngập vào cùng một tập |
 | `floodlevel/motorbike.py` | Train và chấm mô hình xe máy 3 mức |
 | `floodlevel/export_motorbike.py` | Xuất 6 mạng thành một mô hình ONNX nhận ảnh cả xe và phần bánh |
 | `floodlevel/label_curve.py` | Đo xem thêm nhãn thì điểm tăng bao nhiêu |
 | `docs/HOI_THOAI.md` | Ghi lại quá trình làm và cách làm tiếp ở máy khác |
 | `docs/HUONG_DAN_GAN_NHAN.md` | Cách gán nhãn ảnh xe máy |
+| `docs/TIEU_CHI_XE_MAY.md` | Tiêu chí, dữ liệu và kết quả của mô hình xe máy |
 
 ## Nguồn và giấy phép
 
 - Dữ liệu: Notarangelo, N. (2025), [STURM-FloodDepth Flooded Cars](https://doi.org/10.5281/zenodo.14833532), CC BY 4.0.
 - Phát hiện xe: [YOLOX](https://github.com/Megvii-BaseDetection/YOLOX), Apache-2.0.
+- Ảnh train xe máy: Wikimedia Commons (CC0, CC BY, CC BY-SA, phạm vi công cộng) và [Mehr News](https://en.mehrnews.com) (CC BY 4.0). Ảnh, nhãn và nguồn từng
+  ảnh nằm trong `data/motorbike/` trên máy huấn luyện, không đưa lên repo.
 - Ảnh Việt Nam: Wikimedia Commons, giấy phép từng ảnh trong `data/external/sources.csv`, xem [CREDITS](data/external/CREDITS.md).
