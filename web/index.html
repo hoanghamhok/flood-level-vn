@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mức ngập đường phố</title>
+<title>Ước lượng mức ngập tại vị trí từng xe</title>
 <style>
 :root{--ink:#17242b;--soft:#5a6b73;--line:#d3dcdf;--paper:#f3f6f6;--card:#fff;--water:#1b6f8a;
 --l0:#5f7a52;--l1:#b08900;--l2:#c4631a;--l3:#b3261e;--l4:#7a1420}
@@ -27,6 +27,12 @@ canvas{display:block;width:100%;height:auto}
 .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px;border-top:1px solid var(--line)}
 .jump{display:none;color:var(--water);font-weight:600;margin-left:auto}
 #result{scroll-margin-top:12px}
+#meta{color:var(--soft);font-size:.9rem}
+#counts{display:grid;grid-template-columns:repeat(3,1fr);margin:0 0 12px;text-align:center;
+  border:1px solid var(--line);border-radius:10px;background:var(--card);padding:12px 0}
+#counts div+div{border-left:1px solid var(--line)}
+#counts dt{font-size:.84rem;color:var(--soft);padding:0 3px}
+#counts dd{margin:2px 0 0;font-size:1.15rem;font-weight:650}
 @media(max-width:760px){.jump{display:inline-block}#meta{font-size:.88rem}}
 @media(max-width:470px){#meta{order:3;width:100%}.bar{gap:6px}.bar .btn{padding:9px 12px}}
 .samples{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
@@ -46,28 +52,34 @@ h2{font-size:1.26rem;line-height:1.32;margin:0 0 6px}
 table{width:100%;border-collapse:collapse;margin-top:16px;font-size:.92rem;font-variant-numeric:tabular-nums}
 th,td{text-align:left;padding:7px 6px;border-top:1px solid var(--line)}
 th{color:var(--soft);font-weight:600}
+td:first-child{white-space:nowrap}
 input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
 </style>
 </head>
 <body>
 <main>
-<h1>Đoạn đường này ngập tới đâu?</h1>
-<p class="lead" id="lead">Chọn ảnh đường phố thấy rõ bánh xe và mặt nước. Kết quả được tính riêng theo từng loại xe.</p>
+<h1>Ước lượng mức ngập tại vị trí từng xe</h1>
+<p class="lead" id="lead">Chọn ảnh thấy rõ bánh xe và mặt nước. Kết quả chỉ áp dụng tại vị trí xe trong ảnh.</p>
 <div class="grid">
   <section>
     <div class="stage" id="stage">
       <label class="drop" id="drop"><span><span class="btn">Chọn hoặc chụp ảnh</span><br><br>Hoặc kéo ảnh vào đây. Tối đa 10 MB.</span>
         <input type="file" id="file" accept="image/*"></label>
-      <canvas id="view" hidden></canvas>
+      <canvas id="view" role="img" aria-label="Ảnh có đánh số xe tương ứng với bảng kết quả" hidden></canvas>
       <div class="bar" id="bar" hidden><button class="btn" id="again">Chọn ảnh khác</button><span id="meta"></span><a class="jump" href="#result">Xem kết quả ↓</a></div>
     </div>
     <div class="samples" id="samples"></div>
     <p class="credit">Ảnh mẫu: “Street flood in Saigon”, giấy phép CC BY 2.0, Wikimedia Commons. Chi tiết trong web/samples/CREDITS.md.</p>
   </section>
   <section aria-live="polite" id="result">
+    <dl id="counts" hidden>
+      <div><dt>Phát hiện</dt><dd id="total"></dd></div>
+      <div><dt>Có kết luận</dt><dd id="answered"></dd></div>
+      <div><dt>Chưa kết luận</dt><dd id="unanswered"></dd></div>
+    </dl>
     <div id="summaries"><div class="summary"><h2>Chưa có ảnh</h2><p>Chọn một ảnh hoặc thử ảnh mẫu bên dưới khung ảnh.</p></div></div>
-    <p class="warn">Kết quả chỉ để tham khảo. Mức ngập ở từng xe có thể khác nhau. Không dùng ảnh để kết luận đường an toàn.</p>
-    <table id="table" hidden><thead><tr><th>Xe</th><th>Mức</th><th>Điểm mô hình</th></tr></thead><tbody id="rows"></tbody></table>
+    <p class="warn">Mức ngập có thể khác nhau trên cùng một đoạn đường. Không dùng kết quả để quyết định đi qua vùng ngập.</p>
+    <table id="table" hidden><thead><tr><th>Xe trên ảnh</th><th>Kết quả</th><th>Điểm mô hình</th></tr></thead><tbody id="rows"></tbody></table>
   </section>
 </div>
 </main>
@@ -90,14 +102,22 @@ function summary(title,text){
 function show(title,text=""){
   $("summaries").replaceChildren(summary(title,text));
 }
-function resultFor(kind,level){
+function resultFor(kind,level,vehicles){
   const labels=scales[kind],name=kind==="ô tô"?"Ô tô":"Xe máy";
+  const accepted=vehicles.filter(v=>v.kind===kind&&v.accepted);
+  const top=accepted.find(v=>v.level===level);
   const box=level==null?summary("Chưa đủ chắc chắn","Hãy chọn ảnh thấy rõ cả bánh xe và mặt nước."):
-    summary("Mức "+level+" · "+labels[level],level===0?"Chỉ đúng tại chỗ xe đang đứng. Nơi khác trong ảnh vẫn có thể ngập.":
+    summary("Mức "+level+" · "+labels[level],level===0?"Mức 0 chỉ áp dụng tại vị trí xe này. Phần đường khác vẫn có thể ngập.":
       level===1?"Mực nước có thể cao hơn ở vị trí khác.":"Không nên đi vào vùng ngập này.");
   const tag=document.createElement("div");
-  tag.className="kind";tag.textContent=name+" · Thang 0–"+(labels.length-1);
+  tag.className="kind";
+  tag.textContent=name+(top?" #"+top.number:"")+" · Thang 0–"+(labels.length-1);
   box.prepend(tag);
+  if(accepted.length>1){
+    const note=document.createElement("p");
+    note.textContent="Đây là mức cao nhất trong "+accepted.length+" "+kind+" có kết luận.";
+    box.querySelector("h2").after(note);
+  }
   if(kind==="xe máy"){
     const note=document.createElement("p");note.className="note";
     note.textContent="Phần xe máy đang thử nghiệm, học từ nhãn do AI gán. Khi nước chỉ ngập lốp, mô hình chỉ nhận ra khoảng một nửa số xe, và khi sai thường báo thấp hơn thực tế.";
@@ -117,24 +137,55 @@ function draw(img,vehicles){
   const f=Math.max(13,v.width/48);g.font=`600 ${f}px system-ui`;g.lineWidth=Math.max(2,v.width/340);
   const tags=[],height=f*1.5;
   for(const o of vehicles){
-    const [a,b,c,d]=o.box.map(n=>n*k),color=["#5f7a52","#b08900","#c4631a","#b3261e","#7a1420"][o.level];
-    const name=o.accepted?`${o.kind} · ${o.level}`:!o.supported?o.kind:o.visible?"Không rõ":"Bị che";
+    const [a,b,c,d]=o.box.map(n=>n*k),color=["#426338","#795900","#984500","#b3261e","#7a1420"][o.level];
+    const label=o.accepted?"Mức "+o.level:!o.supported?o.kind:o.visible?"Không rõ":"Bị che";
+    const name="#"+o.number+" · "+label;
     g.setLineDash(o.accepted?[]:[8,6]);g.strokeStyle=o.accepted?color:"#666";g.strokeRect(a,b,c-a,d-b);
     const w=g.measureText(name).width+12,x=Math.max(0,Math.min(a,v.width-w));
     const slots=[b-height,b,b-2*height,d-height,d];
     const y=slots.find(top=>top>=0&&top+height<=v.height&&!tags.some(t=>
       x<t.right&&x+w>t.left&&Math.abs(top-t.top)<height))??Math.max(0,b-height);
     tags.push({left:x,right:x+w,top:y});
-    g.fillStyle=o.accepted?color:"#555";g.fillRect(x,y,w,height);g.fillStyle="#fff";g.fillText(name,x+6,y+f*1.1);
+    g.fillStyle=o.accepted?color:"#454545";
+    g.fillRect(x,y,w,height);g.fillStyle="#fff";g.fillText(name,x+6,y+f*1.1);
   }
   v.hidden=false;$("drop").hidden=true;$("bar").hidden=false;
 }
+function renderResults(img,j){
+  const vehicles=j.vehicles.map((v,i)=>({...v,number:i+1}));
+  draw(img,vehicles);
+  const answered=vehicles.filter(v=>v.accepted).length;
+  $("total").textContent=vehicles.length+" xe";
+  $("answered").textContent=answered+" xe";
+  $("unanswered").textContent=(vehicles.length-answered)+" xe";
+  $("counts").hidden=false;
+  $("meta").textContent="Xử lý trong "+Math.round(j.latency_ms)+" ms";
+  const kinds=Object.keys(scales).filter(kind=>vehicles.some(v=>v.supported&&v.kind===kind));
+  if(kinds.length)$("summaries").replaceChildren(...kinds.map(k=>resultFor(k,j.levels[k],vehicles)));
+  else show(j.status==="unsupported"?"Chưa hỗ trợ loại xe này":"Không thấy xe nào","Hãy chọn ảnh có "+supported+" trong khung hình.");
+  $("rows").replaceChildren(...vehicles.map(o=>{
+    const tr=document.createElement("tr");
+    const result=o.accepted?"Mức "+o.level:!o.supported?"Chưa hỗ trợ":o.visible?"Không rõ":"Bị che hoặc cắt";
+    const score=o.supported&&o.visible?Math.round(o.confidence*100)+"%":"–";
+    for(const t of ["#"+o.number+" "+o.kind,result,score]){
+      const td=document.createElement("td");td.textContent=t;tr.append(td);
+    }
+    return tr;
+  }));
+  $("table").hidden=!vehicles.length;
+}
 let request=0;
-async function send(blob){
+async function send(source){
   const id=++request;
-  $("table").hidden=true;$("meta").textContent="";
-  let img;
-  try{img=await createImageBitmap(blob)}catch{if(id===request)show("Không đọc được ảnh","Hãy chọn ảnh JPG, PNG hoặc WebP.");return}
+  $("counts").hidden=$("table").hidden=$("view").hidden=$("bar").hidden=true;
+  $("drop").hidden=false;
+  $("meta").textContent="";
+  show("Đang đọc ảnh…");
+  let img,blob;
+  try{
+    blob=typeof source==="string"?await(await fetch(source)).blob():source;
+    img=await createImageBitmap(blob);
+  }catch{if(id===request)show("Không đọc được ảnh","Hãy chọn ảnh JPG, PNG hoặc WebP.");return}
   if(id!==request){img.close();return}
   draw(img,[]);show("Đang phân tích…");
   const body=new FormData();body.append("file",blob,"anh.jpg");
@@ -142,14 +193,7 @@ async function send(blob){
     const r=await fetch("/predict",{method:"POST",body}),j=await r.json().catch(()=>({}));
     if(id!==request)return;
     if(!r.ok)throw new Error(j.detail||"Máy chủ báo lỗi.");
-    draw(img,j.vehicles);
-    $("meta").textContent=`${j.vehicles.length} xe, ${Math.round(j.latency_ms)} ms`;
-    const kinds=Object.keys(scales).filter(kind=>j.vehicles.some(v=>v.supported&&v.kind===kind));
-    if(kinds.length)$("summaries").replaceChildren(...kinds.map(k=>resultFor(k,j.levels[k])));
-    else show(j.status==="unsupported"?"Chưa hỗ trợ loại xe này":"Không thấy xe nào","Hãy chọn ảnh có "+supported+" trong khung hình.");
-    $("rows").replaceChildren(...j.vehicles.map(o=>{const tr=document.createElement("tr");
-      for(const t of [o.kind,o.accepted?o.level:!o.supported?"Chưa hỗ trợ":o.visible?"Không rõ":"Bị che hoặc cắt",o.supported&&o.visible?Math.round(o.confidence*100)+"%":"–"]){const td=document.createElement("td");td.textContent=t;tr.append(td)}return tr}));
-    $("table").hidden=!j.vehicles.length;
+    renderResults(img,j);
   }catch(e){if(id===request)show("Chưa phân tích được",e.message+" Hãy thử lại.")}
   finally{img.close()}
 }
@@ -161,7 +205,7 @@ s.ondragleave=()=>$("drop").classList.remove("over");
 s.ondrop=e=>{e.preventDefault();$("drop").classList.remove("over");if(e.dataTransfer.files[0])send(e.dataTransfer.files[0])};
 [["saigon-1.jpg","Ô tô và xe máy trên đường ngập"],["saigon-2.jpg","Xe tải chạy qua đường ngập"],["saigon-3.jpg","Người đi xe máy trong nước ngập"]].forEach(([f,t])=>{
   const b=document.createElement("button"),i=new Image();b.className="sample";b.title=t;i.alt=t;i.src="/samples/"+f;b.append(i);
-  b.onclick=async()=>send(await(await fetch(i.src)).blob());$("samples").append(b)});
+  b.onclick=()=>send(i.src);$("samples").append(b)});
 </script>
 </body>
 </html>

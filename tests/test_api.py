@@ -53,6 +53,19 @@ def test_motorbike_only_uses_separate_scale(client):
         assert body["status"] == "unsupported" and not body["levels"]
 
 
+def test_level_zero_belongs_to_one_bike_in_a_flooded_scene(client):
+    data = (ROOT / "web" / "samples" / "saigon-2.jpg").read_bytes()
+    body = client.post("/predict", files={"file": ("a.jpg", data, "image/jpeg")}).json()
+    accepted = [v for v in body["vehicles"] if v["accepted"]]
+    assert body["level"] is None
+    if "xe máy" in client.get("/health").json()["supported"]:
+        assert body["levels"] == {"xe máy": 0}
+        assert [(v["kind"], v["level"]) for v in accepted] == [("xe máy", 0)]
+        assert len(body["vehicles"]) > len(accepted)
+    else:
+        assert not body["levels"] and not accepted
+
+
 def test_blank_image_has_no_vehicle(client):
     import cv2
     import numpy as np
