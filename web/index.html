@@ -41,6 +41,7 @@ canvas{display:block;width:100%;height:auto}
 .scale .on{background:var(--c)}
 h2{font-size:1.26rem;line-height:1.32;margin:0 0 6px}
 .summary p{font-size:.95rem;color:var(--soft);margin:0}
+.summary .note{font-size:.88rem;margin-top:8px}
 .warn{border-top:1px solid var(--line);padding-top:12px;margin:16px 0 0;font-size:.92rem;color:var(--soft)}
 table{width:100%;border-collapse:collapse;margin-top:16px;font-size:.92rem;font-variant-numeric:tabular-nums}
 th,td{text-align:left;padding:7px 6px;border-top:1px solid var(--line)}
@@ -92,11 +93,16 @@ function show(title,text=""){
 function resultFor(kind,level){
   const labels=scales[kind],name=kind==="ô tô"?"Ô tô":"Xe máy";
   const box=level==null?summary("Chưa đủ chắc chắn","Hãy chọn ảnh thấy rõ cả bánh xe và mặt nước."):
-    summary("Mức "+level+" · "+labels[level],level===0?"Chỉ phản ánh vị trí xe trong ảnh.":
+    summary("Mức "+level+" · "+labels[level],level===0?"Chỉ đúng tại chỗ xe đang đứng. Nơi khác trong ảnh vẫn có thể ngập.":
       level===1?"Mực nước có thể cao hơn ở vị trí khác.":"Không nên đi vào vùng ngập này.");
   const tag=document.createElement("div");
   tag.className="kind";tag.textContent=name+" · Thang 0–"+(labels.length-1);
   box.prepend(tag);
+  if(kind==="xe máy"){
+    const note=document.createElement("p");note.className="note";
+    note.textContent="Phần xe máy đang thử nghiệm, học từ nhãn do AI gán. Khi nước chỉ ngập lốp, mô hình chỉ nhận ra khoảng một nửa số xe, và khi sai thường báo thấp hơn thực tế.";
+    box.append(note);
+  }
   if(level!=null){
     const bar=document.createElement("div");bar.className="scale";bar.setAttribute("aria-hidden","true");
     bar.style.setProperty("--c","var(--l"+level+")");
@@ -133,7 +139,7 @@ async function send(blob){
   draw(img,[]);show("Đang phân tích…");
   const body=new FormData();body.append("file",blob,"anh.jpg");
   try{
-    const r=await fetch("/predict",{method:"POST",body}),j=await r.json();
+    const r=await fetch("/predict",{method:"POST",body}),j=await r.json().catch(()=>({}));
     if(id!==request)return;
     if(!r.ok)throw new Error(j.detail||"Máy chủ báo lỗi.");
     draw(img,j.vehicles);
