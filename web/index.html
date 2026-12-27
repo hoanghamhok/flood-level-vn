@@ -111,6 +111,11 @@ const scales={
 };
 let supported="ô tô hoặc xe máy";
 const browserMode=document.documentElement.hasAttribute("data-browser");
+// The account's shared Pages domain may serve projects over plain HTTP.
+// Web Crypto needs a secure origin. Keep local development on localhost.
+if(browserMode && !window.isSecureContext && location.hostname==="apimock.me"){
+  location.replace("https://flood-level-vn.kh-ng-gian-l-9545.chatgpt.site/");
+}
 if(browserMode){
   $("local").hidden=false;
   $("lead").textContent="Ô tô dùng thang 0–4, xe máy dùng thang 0–2. Chọn ảnh mẫu hoặc ảnh riêng thấy rõ bánh xe và mặt nước.";
@@ -211,7 +216,7 @@ async function analyzeHere(img,signal){
       worker.onerror=()=>reject(new Error("Trình duyệt không tải được bộ phân tích ảnh."));
       worker.onmessage=({data})=>{
         if(data.progress)show("Đang phân tích trên thiết bị",data.progress);
-        else if(data.error)reject(new Error(data.error));
+        else if(data.error){console.error(data.detail);reject(new Error(data.error))}
         else resolve(data.result);
       };
       worker.postMessage(bitmap,[bitmap]);

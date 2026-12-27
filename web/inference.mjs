@@ -6,7 +6,8 @@ ort.env.wasm.wasmPaths = new URL("./", import.meta.url).href;
 const progress = text => postMessage({progress:text});
 
 async function load(model, label) {
-  const response = await fetch(model.file, {cache:"force-cache"});
+  let response = await fetch(model.file, {cache:"force-cache"});
+  if (!response.ok) response = await fetch(model.file, {cache:"reload"});
   if (!response.ok) throw new Error("Không tải được mô hình.");
   const bytes = new Uint8Array(model.bytes);
   const stream = response.body.getReader();
@@ -78,6 +79,6 @@ self.onmessage = async ({data:bitmap}) => {
     postMessage({result:{...result, latency_ms:performance.now()-start}});
   } catch (error) {
     console.error(error);
-    postMessage({error:"Không chạy được mô hình. Kiểm tra kết nối hoặc thử trên máy tính."});
+    postMessage({error:"Không chạy được mô hình. Kiểm tra kết nối hoặc thử trên máy tính.", detail:String(error)});
   }
 };

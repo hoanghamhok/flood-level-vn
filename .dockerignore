@@ -1,4 +1,5 @@
 .venv
+_site
 data
 mlruns
 reports

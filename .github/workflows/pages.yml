@@ -10,6 +10,7 @@ on:
       - "floodlevel/download.py"
       - "floodlevel/pipeline.py"
       - "scripts/*pages.py"
+      - "scripts/pack_worker.mjs"
       - "tests/vision.test.mjs"
       - "requirements-serve.txt"
 
@@ -37,6 +38,10 @@ jobs:
       - run: python -m floodlevel.download
       - run: python -m scripts.build_pages
       - run: python -m scripts.check_pages
+      - name: Check the HTTPS worker bundle
+        run: |
+          node scripts/pack_worker.mjs web-v1 "$RUNNER_TEMP/demo.mjs"
+          node --check "$RUNNER_TEMP/demo.mjs"
       - uses: actions/upload-pages-artifact@v4
         with:
           path: _site
