@@ -14,7 +14,7 @@ App từ chối kết luận khi điểm thấp, xe bị cắt khung hoặc ph�
 | Nguồn nhãn | Bộ STURM-FloodDepth | Do Claude gán, chưa có người duyệt |
 
 - **Xe máy yếu nhất ở mức 1.** Khi nước chỉ ngập lốp, mô hình nhận ra 12/24 xe trên val và 7/11 xe trên test.
-- **Ít ảnh Việt Nam.** Với 18 xe máy đã được người duyệt, bản demo kết luận cho 9 xe và đúng 8 xe.
+- **Ít ảnh Việt Nam.** Trên 31 xe đã được người duyệt, bản demo đưa ra 16 kết luận, đúng 15. [Xem kết quả theo loại xe](#kiểm-tra-trên-ảnh-việt-nam).
 - Xe buýt và xe tải chỉ được vẽ khung, không có kết luận.
 
 [Chi tiết đánh giá và giới hạn của phần xe máy](docs/TIEU_CHI_XE_MAY.md).
@@ -42,6 +42,10 @@ mô hình bạn tự huấn luyện. Sau khi tải xong, khởi động hoặc k
 
 Mở <http://localhost:8000>. Tài liệu API ở <http://localhost:8000/docs>.
 
+Mã xe trên ảnh (ví dụ `#3`) trùng với mã trong bảng kết quả của ảnh đó. Với từng loại xe được hỗ trợ,
+phần tóm tắt cho biết xe nào có mức cao nhất trong số xe có kết luận. Ở ảnh mẫu thứ hai, mức 0
+chỉ áp dụng cho xe máy sát lề. Xe tải giữa đường nằm trong số xe chưa có kết luận.
+
 Kiểm tra trường `supported` ở [GET /health](http://localhost:8000/health). Nếu chỉ thấy ô tô, kiểm tra
 `models/motorbike_fp32.onnx` và mã SHA-256 trong `models/motorbike.json`. Nếu file ONNX khác bản phát hành,
 hãy đổi tên file đó để giữ bản cũ rồi chạy lại lệnh tải và khởi động lại web.
@@ -57,6 +61,26 @@ Bằng Docker:
 docker build -t flood-level .
 docker run --rm -p 8000:8000 flood-level
 ```
+
+## Kiểm tra trên ảnh Việt Nam
+
+Bản demo xử lý 15 ảnh gốc ở Hà Nội và TP.HCM qua `POST /predict`. Có 12 ảnh nhận được ít nhất một
+kết luận. Trong 61 xe phát hiện được, có 31 xe đã được người duyệt nhãn để đối chiếu.
+
+| Loại xe | Đã duyệt | Có kết luận | Đúng | Sai | Điểm thấp | Bị che hoặc cắt |
+|---|---:|---:|---:|---:|---:|---:|
+| Ô tô | 13 | 7 | 7 | 0 | 4 | 2 |
+| Xe máy | 18 | 9 | 8 | 1 | 8 | 1 |
+| Tổng | 31 | 16 | 15 | 1 | 12 | 3 |
+
+Xe máy bị báo sai ở mức 2 trong khi người duyệt chọn mức 1. Một kết luận khác thuộc về xe chưa có
+nhãn duyệt nên được tính riêng. Mẫu nhỏ và chỉ một phần xe có nhãn, chưa đủ để suy ra độ chính xác
+trên đường phố Việt Nam.
+
+Để tạo lại [báo cáo](reports/external.json) và [kết quả từng xe](reports/external_predictions.csv),
+cài `requirements.txt`, chạy `python -m floodlevel.download` rồi `python -m floodlevel.external`.
+Lệnh tự khởi động API trong tiến trình đánh giá. Nếu thiếu mô hình xe máy, báo cáo ghi nhận
+xe máy phát hiện được là chưa hỗ trợ. Xem [cách ghép khung và tính kết quả](docs/HUONG_DAN_GAN_NHAN.md#ảnh-việt-nam-đang-có).
 
 ## Huấn luyện lại mô hình ô tô
 

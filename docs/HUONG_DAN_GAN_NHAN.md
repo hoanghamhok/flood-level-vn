@@ -34,8 +34,21 @@ nhãn Claude trong `claude_labels_2.csv` cho xe chưa có người duyệt, bỏ
 
 ## Ảnh Việt Nam đang có
 
-`data/external/labels.csv` có 31 xe trong 15 ảnh ở Hà Nội và TP.HCM. Cột `level` là **nhãn nháp do Claude gán**,
+Tập ảnh ở Hà Nội và TP.HCM có 15 ảnh, trong đó 14 ảnh có tổng cộng 31 xe trong `data/external/labels.csv`.
+Cột `level` là **nhãn nháp do Claude gán**,
 cột `review` là nhãn một người đã duyệt (đủ 31 xe, 25/12/2026). Hai bên lệch nhau một mức ở 12 xe.
 
 Để duyệt, chạy `python -m floodlevel.review` rồi mở <http://localhost:8001>. Lựa chọn được lưu ngay vào cột `review`;
 nhãn nháp ở cột `level` được giữ nguyên để so sánh. Duyệt xong, chạy `python -m floodlevel.external` để chấm lại.
+
+Lệnh gửi từng ảnh gốc, kể cả ảnh chưa có nhãn, tới `POST /predict` trên máy. Mỗi khung đã duyệt
+chỉ ghép với một xe cùng loại trong cùng ảnh. Tỷ lệ diện tích giao trên diện tích hợp của hai khung
+(IoU) phải từ 0,5 trở lên. Khi có nhiều cách ghép, ưu tiên ghép được nhiều xe nhất rồi chọn tổng IoU
+cao nhất. Việc ghép độc lập với mức dự đoán và điểm mô hình.
+
+- Chỉ các nhãn số ở cột `review` được dùng để chấm. Nhãn trống, `skip` và xe chưa được duyệt không tính vào điểm.
+- Trong [file CSV](../reports/external_predictions.csv), `vehicle_id` là số xe trên giao diện, `level` là
+  mức đã duyệt sau khi quy đổi thang đo, `pred` là mức hiển thị. Nếu API từ chối, `pred` để trống.
+- [Báo cáo](../reports/external.json) tính `coverage` trên tất cả xe đã duyệt, kể cả xe không ghép được
+  khung. `accuracy_when_answered` chỉ tính trên các xe đã duyệt có kết luận. Các xe chưa có kết luận
+  được tách theo nguyên nhân gồm điểm thấp, bị che hoặc cắt, loại xe chưa hỗ trợ và không ghép được khung.

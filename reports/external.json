@@ -1,112 +1,61 @@
 {
-  "reviewed": 31,
-  "vehicles": 31,
+  "supported": [
+    "ô tô",
+    "xe máy"
+  ],
+  "min_iou": 0.5,
+  "images": 15,
+  "image_status": {
+    "uncertain": 3,
+    "ok": 12
+  },
+  "detections": 61,
+  "answered_detections": 17,
+  "detections_without_review": 30,
+  "answers_without_review": 1,
   "all": {
-    "argmax": {
-      "n": 31,
-      "accuracy": 0.7741935483870968,
-      "macro_f1": 0.4666666666666667,
-      "mae": 0.25806451612903225,
-      "qwk": 0.6936758893280632,
-      "within_one": 0.967741935483871,
-      "under_rate": 0.06451612903225806,
-      "severe_under_rate": 0.0,
-      "missed_danger": 0.2857142857142857
-    },
-    "careful": {
-      "n": 31,
-      "accuracy": 0.7096774193548387,
-      "macro_f1": 0.46470588235294114,
-      "mae": 0.3548387096774194,
-      "qwk": 0.6453089244851258,
-      "within_one": 0.9354838709677419,
-      "under_rate": 0.0,
-      "severe_under_rate": 0.0,
-      "missed_danger": 0.0
-    },
+    "reviewed": 31,
     "answered": 16,
-    "answered_careful": {
-      "n": 16,
-      "accuracy": 1.0,
-      "macro_f1": 0.6,
-      "mae": 0.0,
-      "qwk": 1.0,
-      "within_one": 1.0,
-      "under_rate": 0.0,
-      "severe_under_rate": 0.0,
-      "missed_danger": 0.0
+    "correct": 15,
+    "underestimated": 0,
+    "overestimated": 1,
+    "coverage": 0.5161290322580645,
+    "accuracy_when_answered": 0.9375,
+    "unanswered": {
+      "uncertain": 12,
+      "occluded_or_cropped": 3,
+      "unsupported": 0,
+      "unmatched": 0
     }
   },
   "xe máy": {
-    "argmax": {
-      "n": 18,
-      "accuracy": 0.7222222222222222,
-      "macro_f1": 0.3739130434782608,
-      "mae": 0.3333333333333333,
-      "qwk": 0.6619718309859155,
-      "within_one": 0.9444444444444444,
-      "under_rate": 0.1111111111111111,
-      "severe_under_rate": 0.0,
-      "missed_danger": 0.5
-    },
-    "careful": {
-      "n": 18,
-      "accuracy": 0.6111111111111112,
-      "macro_f1": 0.40555555555555556,
-      "mae": 0.5,
-      "qwk": 0.6163934426229507,
-      "within_one": 0.8888888888888888,
-      "under_rate": 0.0,
-      "severe_under_rate": 0.0,
-      "missed_danger": 0.0
-    },
-    "answered": 7,
-    "answered_careful": {
-      "n": 7,
-      "accuracy": 1.0,
-      "macro_f1": 0.4,
-      "mae": 0.0,
-      "qwk": 1.0,
-      "within_one": 1.0,
-      "under_rate": 0.0,
-      "severe_under_rate": 0.0,
-      "missed_danger": 0.0
+    "reviewed": 18,
+    "answered": 9,
+    "correct": 8,
+    "underestimated": 0,
+    "overestimated": 1,
+    "coverage": 0.5,
+    "accuracy_when_answered": 0.8888888888888888,
+    "unanswered": {
+      "uncertain": 8,
+      "occluded_or_cropped": 1,
+      "unsupported": 0,
+      "unmatched": 0
     }
   },
   "ô tô": {
-    "argmax": {
-      "n": 13,
-      "accuracy": 0.8461538461538461,
-      "macro_f1": 0.525,
-      "mae": 0.15384615384615385,
-      "qwk": 0.7719298245614035,
-      "within_one": 1.0,
-      "under_rate": 0.0,
-      "severe_under_rate": 0.0,
-      "missed_danger": 0.0
-    },
-    "careful": {
-      "n": 13,
-      "accuracy": 0.8461538461538461,
-      "macro_f1": 0.525,
-      "mae": 0.15384615384615385,
-      "qwk": 0.7719298245614035,
-      "within_one": 1.0,
-      "under_rate": 0.0,
-      "severe_under_rate": 0.0,
-      "missed_danger": 0.0
-    },
-    "answered": 9,
-    "answered_careful": {
-      "n": 9,
-      "accuracy": 1.0,
-      "macro_f1": 0.6,
-      "mae": 0.0,
-      "qwk": 1.0,
-      "within_one": 1.0,
-      "under_rate": 0.0,
-      "severe_under_rate": 0.0,
-      "missed_danger": 0.0
+    "reviewed": 13,
+    "answered": 7,
+    "correct": 7,
+    "underestimated": 0,
+    "overestimated": 0,
+    "coverage": 0.5384615384615384,
+    "accuracy_when_answered": 1.0,
+    "unanswered": {
+      "uncertain": 4,
+      "occluded_or_cropped": 2,
+      "unsupported": 0,
+      "unmatched": 0
     }
   }
 }

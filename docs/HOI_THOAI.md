@@ -33,7 +33,10 @@ Cập nhật ngày 27/12/2026. Đây là bản tóm tắt quá trình phát tri�
 
 Khi đủ chắc để trả lời (64% số ảnh test), mô hình đúng khoảng 90%.
 
-**Ảnh Việt Nam, theo nhãn đã duyệt.** Số lượng quá nhỏ để kết luận chắc chắn.
+**Ảnh Việt Nam qua web hiện tại.** Trên 31 xe đã duyệt, web kết luận cho 7/13 ô tô và 9/18 xe máy,
+đúng 15 trong 16 kết luận. Xem [báo cáo trên ảnh gốc](../README.md#kiểm-tra-trên-ảnh-việt-nam).
+
+**Kết quả cũ trên ảnh cắt sẵn với mô hình ô tô.** Số lượng quá nhỏ để kết luận chắc chắn.
 
 | | Mô hình đúng | Nếu luôn đoán "mức 1" |
 |---|---|---|
