@@ -12,9 +12,15 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 system-ui,"Segoe UI",sans-serif}
-main{max-width:1040px;margin:0 auto;padding:28px 18px 56px}
+main{max-width:1060px;margin:0 auto;padding:22px 18px 48px}
+.mast{display:flex;align-items:center;justify-content:space-between;padding-bottom:14px;border-bottom:1px solid var(--line);margin-bottom:22px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:750;letter-spacing:-.025em}
+.brand svg{width:34px;height:34px;color:var(--water)}
+a{color:var(--water)}
+.mast a{font-size:.9rem;text-decoration:none;font-weight:600}
+.mast a:hover{text-decoration:underline}
 h1{font-size:clamp(1.6rem,4vw,2.2rem);line-height:1.2;margin:0 0 6px;text-wrap:balance}
-.lead{margin:0 0 22px;color:var(--soft);max-width:78ch}
+.lead{margin:0 0 22px;color:var(--soft)}
 .grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:20px;align-items:start}
 @media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}}
 .stage{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
@@ -35,9 +41,14 @@ canvas{display:block;width:100%;height:auto}
 #counts dd{margin:2px 0 0;font-size:1.15rem;font-weight:650}
 @media(max-width:760px){.jump{display:inline-block}#meta{font-size:.88rem}}
 @media(max-width:470px){#meta{order:3;width:100%}.bar{gap:6px}.bar .btn{padding:9px 12px}}
-.samples{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
-.sample{padding:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;width:min(112px,30%);aspect-ratio:3/2;cursor:pointer;background:none}
-.sample img{width:100%;height:100%;object-fit:cover;display:block}
+.samples{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}
+.sample{padding:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;cursor:pointer;
+  background:var(--card);color:var(--ink);font:600 .85rem/1.3 system-ui;min-width:0}
+.sample img{width:100%;aspect-ratio:2/1;object-fit:cover;display:block}
+.sample span{display:block;padding:8px 2px}
+.sample:hover,.sample[aria-pressed=true]{outline:2px solid var(--water);outline-offset:1px}
+.examples{margin:18px 0 0;font-size:.94rem;font-weight:650}
+.local{margin:0;padding:10px 14px;font-size:.85rem;background:var(--card);color:var(--soft);border-top:1px solid var(--line)}
 .credit{font-size:.8rem;color:var(--soft);margin:8px 0 0}
 #summaries{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px}
 .summary+.summary{border-top:1px solid var(--line);margin-top:18px;padding-top:16px}
@@ -58,6 +69,13 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
 </head>
 <body>
 <main>
+<header class="mast"><div class="brand">
+  <svg viewBox="0 0 36 36" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
+    <path d="M3 11V6a3 3 0 0 1 3-3h5m14 0h5a3 3 0 0 1 3 3v5M3 25v5a3 3 0 0 0 3 3h5m14 0h5a3 3 0 0 0 3-3v-5"/>
+    <path d="M6 15q3-4 8 0t8 0 8 0M6 22q3-4 8 0t8 0 8 0"/>
+  </svg>Flood Level VN</div>
+  <a href="https://github.com/hoanghamhok/flood-level-vn">GitHub ↗</a>
+</header>
 <h1>Ước lượng mức ngập tại vị trí từng xe</h1>
 <p class="lead" id="lead">Chọn ảnh thấy rõ bánh xe và mặt nước. Kết quả chỉ áp dụng tại vị trí xe trong ảnh.</p>
 <div class="grid">
@@ -67,9 +85,11 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
         <input type="file" id="file" accept="image/*"></label>
       <canvas id="view" role="img" aria-label="Ảnh có đánh số xe tương ứng với bảng kết quả" hidden></canvas>
       <div class="bar" id="bar" hidden><button class="btn" id="again">Chọn ảnh khác</button><span id="meta"></span><a class="jump" href="#result">Xem kết quả ↓</a></div>
+      <p class="local" id="local" hidden>Ảnh riêng được xử lý ngay trên thiết bị. Lần đầu có thể tải tới 425 MB dữ liệu mô hình và phần mềm. Nên dùng Wi-Fi và máy tính.</p>
     </div>
+    <p class="examples">Thử với ảnh mẫu</p>
     <div class="samples" id="samples"></div>
-    <p class="credit">Ảnh mẫu: “Street flood in Saigon”, giấy phép CC BY 2.0, Wikimedia Commons. Chi tiết trong web/samples/CREDITS.md.</p>
+    <p class="credit">“Street flood in Saigon” · Bem photography · CC BY 2.0 · <a href="https://github.com/hoanghamhok/flood-level-vn/blob/main/web/samples/CREDITS.md">Nguồn ảnh</a></p>
   </section>
   <section aria-live="polite" id="result">
     <dl id="counts" hidden>
@@ -90,7 +110,12 @@ const scales={
   "xe máy":["Chưa thấy nước ngập lốp","Nước ngập lốp, chưa tới vành","Nước tới vành hoặc cao hơn"]
 };
 let supported="ô tô hoặc xe máy";
-fetch("/health").then(r=>r.json()).then(h=>{
+const browserMode=document.documentElement.hasAttribute("data-browser");
+if(browserMode){
+  $("local").hidden=false;
+  $("lead").textContent="Ô tô dùng thang 0–4, xe máy dùng thang 0–2. Chọn ảnh mẫu hoặc ảnh riêng thấy rõ bánh xe và mặt nước.";
+  $("again").textContent="Chọn ảnh của bạn";
+}else fetch("/health").then(r=>r.json()).then(h=>{
   if(!h.supported.includes("xe máy"))supported="ô tô";
   $("lead").textContent=supported==="ô tô"?"Bản này chỉ đánh giá ô tô. Hãy chọn ảnh thấy rõ bánh xe và mặt nước.":
     "Chọn ảnh thấy rõ bánh xe và mặt nước. Ô tô dùng thang 0–4, xe máy dùng thang 0–2. Hai thang đo khác nhau.";
@@ -159,7 +184,7 @@ function renderResults(img,j){
   $("answered").textContent=answered+" xe";
   $("unanswered").textContent=(vehicles.length-answered)+" xe";
   $("counts").hidden=false;
-  $("meta").textContent="Xử lý trong "+Math.round(j.latency_ms)+" ms";
+  $("meta").textContent=j.example?"Ảnh mẫu · Kết quả tính sẵn":"Xử lý trong "+Math.round(j.latency_ms)+" ms";
   const kinds=Object.keys(scales).filter(kind=>vehicles.some(v=>v.supported&&v.kind===kind));
   if(kinds.length)$("summaries").replaceChildren(...kinds.map(k=>resultFor(k,j.levels[k],vehicles)));
   else show(j.status==="unsupported"?"Chưa hỗ trợ loại xe này":"Không thấy xe nào","Hãy chọn ảnh có "+supported+" trong khung hình.");
@@ -175,24 +200,58 @@ function renderResults(img,j){
   $("table").hidden=!vehicles.length;
 }
 let request=0;
+let controller;
+async function analyzeHere(img,signal){
+  const bitmap=await createImageBitmap(img);
+  if(signal.aborted){bitmap.close();throw signal.reason}
+  const worker=new Worker("./inference.mjs",{type:"module"});
+  try{
+    return await new Promise((resolve,reject)=>{
+      signal.addEventListener("abort",()=>reject(signal.reason),{once:true});
+      worker.onerror=()=>reject(new Error("Trình duyệt không tải được bộ phân tích ảnh."));
+      worker.onmessage=({data})=>{
+        if(data.progress)show("Đang phân tích trên thiết bị",data.progress);
+        else if(data.error)reject(new Error(data.error));
+        else resolve(data.result);
+      };
+      worker.postMessage(bitmap,[bitmap]);
+    });
+  }finally{worker.terminate()}
+}
 async function send(source){
   const id=++request;
+  controller?.abort();
+  controller=new AbortController();
+  const {signal}=controller;
+  const sample=typeof source==="string";
+  for(const button of $("samples").children)button.setAttribute("aria-pressed",button.dataset.file===source);
   $("counts").hidden=$("table").hidden=$("view").hidden=$("bar").hidden=true;
   $("drop").hidden=false;
   $("meta").textContent="";
   show("Đang đọc ảnh…");
   let img,blob;
   try{
-    blob=typeof source==="string"?await(await fetch(source)).blob():source;
+    blob=sample?await(await fetch("./samples/"+source,{signal})).blob():source;
+    if(blob.size>10*1024*1024){if(id===request)show("Ảnh lớn hơn 10 MB","Hãy chọn ảnh nhỏ hơn.");return}
     img=await createImageBitmap(blob);
   }catch{if(id===request)show("Không đọc được ảnh","Hãy chọn ảnh JPG, PNG hoặc WebP.");return}
   if(id!==request){img.close();return}
+  if(img.width*img.height>40000000){img.close();show("Ảnh vượt quá 40 triệu điểm ảnh","Hãy giảm độ phân giải.");return}
   draw(img,[]);show("Đang phân tích…");
-  const body=new FormData();body.append("file",blob,"anh.jpg");
   try{
-    const r=await fetch("/predict",{method:"POST",body}),j=await r.json().catch(()=>({}));
+    let j;
+    if(browserMode&&sample){
+      const examples=await(await fetch("./samples/results.json",{signal})).json();
+      j={...examples[source],example:true};
+    }else if(browserMode){
+      j=await analyzeHere(img,signal);
+    }else{
+      const body=new FormData();body.append("file",blob,"anh.jpg");
+      const r=await fetch("/predict",{method:"POST",body,signal});
+      j=await r.json().catch(()=>({}));
+      if(!r.ok)throw new Error(j.detail||"Máy chủ báo lỗi.");
+    }
     if(id!==request)return;
-    if(!r.ok)throw new Error(j.detail||"Máy chủ báo lỗi.");
     renderResults(img,j);
   }catch(e){if(id===request)show("Chưa phân tích được",e.message+" Hãy thử lại.")}
   finally{img.close()}
@@ -203,9 +262,11 @@ const s=$("stage");
 s.ondragover=e=>{e.preventDefault();$("drop").classList.add("over")};
 s.ondragleave=()=>$("drop").classList.remove("over");
 s.ondrop=e=>{e.preventDefault();$("drop").classList.remove("over");if(e.dataTransfer.files[0])send(e.dataTransfer.files[0])};
-[["saigon-1.jpg","Ô tô và xe máy trên đường ngập"],["saigon-2.jpg","Xe tải chạy qua đường ngập"],["saigon-3.jpg","Người đi xe máy trong nước ngập"]].forEach(([f,t])=>{
-  const b=document.createElement("button"),i=new Image();b.className="sample";b.title=t;i.alt=t;i.src="/samples/"+f;b.append(i);
-  b.onclick=()=>send(i.src);$("samples").append(b)});
+[["saigon-1.jpg","Ô tô và xe máy"],["saigon-2.jpg","Xe máy sát lề"],["saigon-3.jpg","Ngập tới vành"]].forEach(([f,t])=>{
+  const b=document.createElement("button"),i=new Image(),caption=document.createElement("span");
+  b.className="sample";b.dataset.file=f;i.alt="";i.src="./samples/"+f;caption.textContent=t;
+  b.append(i,caption);b.onclick=()=>send(f);$("samples").append(b)});
+if(browserMode)send("saigon-3.jpg");
 </script>
 </body>
 </html>

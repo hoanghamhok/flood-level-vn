@@ -14,3 +14,4 @@ models/*.onnx
 .claude/
 reports/BAO_CAO.md
 *.part
+_site/
