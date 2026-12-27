@@ -1,14 +1,41 @@
 """Test tải file bằng một máy chủ nhỏ trên máy, không cần mạng."""
 import hashlib
 import http.server
+import json
+import sys
 import threading
 
 import pytest
 
+from floodlevel import download
 from floodlevel.download import fetch
 
 DATA = bytes(range(256)) * 4000
 GOOD = hashlib.sha256(DATA).hexdigest()
+
+
+@pytest.mark.parametrize("train", [False, True])
+@pytest.mark.parametrize("car_only", [False, True])
+def test_download_models(monkeypatch, train, car_only):
+    args = ["download"]
+    if train:
+        args.append("--train")
+    if car_only:
+        args.append("--car-only")
+    monkeypatch.setattr(sys, "argv", args)
+    calls = []
+
+    def record(url, path, digest):
+        calls.append((path.relative_to(download.ROOT).as_posix(), url, digest))
+        return "đã tải"
+
+    monkeypatch.setattr(download, "fetch", record)
+    assert download.main() == 0
+    config = json.loads((download.ROOT / "models/motorbike.json").read_text("utf-8"))
+    filename = config["classifier"]
+    url = f"https://github.com/hoanghamhok/flood-level-vn/releases/download/motorbike-v1/{filename}"
+    bike = (f"models/{filename}", url, config["sha256"])
+    assert calls == download.CAR_DEMO + ([] if car_only else [bike]) + (download.TRAIN if train else [])
 
 
 @pytest.fixture

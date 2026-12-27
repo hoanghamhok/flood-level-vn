@@ -133,10 +133,12 @@ Rồi cài thư viện, chọn **một** trong hai:
 
 | Muốn làm | Lệnh | Dung lượng tải |
 |---|---|---|
-| Chạy web demo | `.\.venv\Scripts\python.exe -m floodlevel.download` | Khoảng 150 MB |
-| Train tiếp | `.\.venv\Scripts\python.exe -m floodlevel.download --train`, rồi `.\.venv\Scripts\python.exe -m floodlevel.prepare` | Khoảng 430 MB |
+| Chạy web demo ô tô và xe máy | `.\.venv\Scripts\python.exe -m floodlevel.download` | Khoảng 816 MB |
+| Chỉ chạy demo ô tô | `.\.venv\Scripts\python.exe -m floodlevel.download --car-only` | Khoảng 150 MB |
+| Train ô tô | `.\.venv\Scripts\python.exe -m floodlevel.download --train --car-only`, rồi `.\.venv\Scripts\python.exe -m floodlevel.prepare` | Khoảng 430 MB |
 
-Để web hỗ trợ xe máy, chép thêm `models/motorbike_fp32.onnx` (668 MB) cùng file `models/motorbike.json` tương ứng.
+Lệnh mặc định tải `models/motorbike_fp32.onnx` (668 MB) từ [GitHub Releases](https://github.com/hoanghamhok/flood-level-vn/releases/tag/motorbike-v1).
+File cấu hình `models/motorbike.json` đã có trong repo. Chạy lại lệnh tải rồi khởi động lại web nếu nâng cấp từ bản chỉ có ô tô.
 Ảnh Việt Nam đã nằm trong repo nên trang duyệt nhãn chạy được ngay. Riêng `reports/BAO_CAO.md` không công khai, cần thì
 tự chép từ máy cũ.
 

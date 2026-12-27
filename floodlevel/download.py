@@ -1,7 +1,8 @@
 """Tải các file không nằm trong repo, chỉ dùng thư viện có sẵn của Python.
 
-python -m floodlevel.download           mô hình để chạy web demo (khoảng 150 MB)
-python -m floodlevel.download --train   thêm mô hình và dữ liệu để train (khoảng 430 MB)
+python -m floodlevel.download             web demo ô tô và xe máy (khoảng 816 MB)
+python -m floodlevel.download --car-only  chỉ tải cho ô tô (khoảng 150 MB)
+python -m floodlevel.download --train     thêm mô hình và dữ liệu để train ô tô (tổng khoảng 1,1 GB)
 
 File đã có và đúng thì bỏ qua. Mạng đứt giữa chừng thì chạy lại, phần đã tải được giữ nguyên.
 """
@@ -16,15 +17,20 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 # Nhánh model-files chứa file lớn bằng Git LFS, tách khỏi main để clone vẫn nhẹ.
 MODEL_FILES = "https://media.githubusercontent.com/media/hoanghamhok/flood-level-vn/model-files"
+MOTORBIKE_RELEASE = "https://github.com/hoanghamhok/flood-level-vn/releases/download/motorbike-v1"
 YOLOX = "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0"
 ZENODO = "https://zenodo.org/records/14833532/files"
 # (đường dẫn trong dự án, địa chỉ tải, SHA-256)
-DEMO = [
+CAR_DEMO = [
     ("models/flood_fp32.onnx", f"{MODEL_FILES}/flood_fp32.onnx",
      "792294813f1bad201d1331d371f9796355fa94fec2076dad8c72fb8ef43d4494"),
     ("models/yolox_s.onnx", f"{YOLOX}/yolox_s.onnx",
      "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063"),
 ]
+MOTORBIKE = (
+    "models/motorbike_fp32.onnx", f"{MOTORBIKE_RELEASE}/motorbike_fp32.onnx",
+    "7a88976d688ed3c3ed016019f451bbecbb2d78dae7323f1b4cf732249cc942c4",
+)
 TRAIN = [
     ("models/convnext_tiny-softmax-split-s0.pt", f"{MODEL_FILES}/convnext_tiny-softmax-split-s0.pt",
      "10d201e03365c37069f2f6582906993927fd4e8d7854b924e8ad84dd9c4684b9"),
@@ -84,10 +90,17 @@ def fetch(url: str, path: Path, digest: str, tries: int = 4) -> str:
 
 
 def main() -> int:
-    p = argparse.ArgumentParser()
-    p.add_argument("--train", action="store_true", help="tải thêm mô hình và dữ liệu để train")
+    p = argparse.ArgumentParser(description="Tải mô hình ô tô và xe máy cho web demo.")
+    p.add_argument("--car-only", action="store_true", help="bỏ qua mô hình xe máy (668 MB)")
+    p.add_argument("--train", action="store_true", help="tải thêm mô hình và dữ liệu để train ô tô")
+    args = p.parse_args()
+    files = CAR_DEMO.copy()
+    if not args.car_only:
+        files.append(MOTORBIKE)
+    if args.train:
+        files.extend(TRAIN)
     failed = 0
-    for name, url, digest in DEMO + (TRAIN if p.parse_args().train else []):
+    for name, url, digest in files:
         print(f"{name} ... ", end="", flush=True)
         try:
             print(fetch(url, ROOT / name, digest))

@@ -29,7 +29,12 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m floodlevel.download
 ```
 
-Lệnh cuối tải bộ phát hiện xe và mô hình ô tô (khoảng 150 MB), vì file mô hình không nằm trong repo. Rồi chạy web:
+Lệnh cuối tải bộ phát hiện xe, mô hình ô tô và [mô hình xe máy từ GitHub Releases](https://github.com/hoanghamhok/flood-level-vn/releases/tag/motorbike-v1)
+(tổng khoảng 816 MB). Nếu đã có hai file đầu, lệnh chỉ tải thêm 668 MB cho xe máy. Muốn dùng riêng ô tô,
+thêm `--car-only` để chỉ tải khoảng 150 MB.
+
+Nếu mất kết nối, chạy lại lệnh để tải tiếp. Lệnh kiểm tra SHA-256 và giữ nguyên các file đã có, kể cả
+mô hình bạn tự huấn luyện. Sau khi tải xong, khởi động hoặc khởi động lại web:
 
 ```powershell
 .\.venv\Scripts\python.exe -m uvicorn floodlevel.server:app --port 8000
@@ -37,10 +42,9 @@ Lệnh cuối tải bộ phát hiện xe và mô hình ô tô (khoảng 150 MB),
 
 Mở <http://localhost:8000>. Tài liệu API ở <http://localhost:8000/docs>.
 
-Để dùng thêm xe máy trên máy mới, chép `models/motorbike_fp32.onnx` (668 MB) từ máy đã huấn luyện,
-giữ đúng file `models/motorbike.json` đi kèm rồi khởi động lại web. File ONNX xe máy chưa có trong lệnh tải.
-Nếu thiếu file hoặc sai mã SHA-256, web chỉ đánh giá ô tô. Kiểm tra các loại xe đang hỗ trợ ở
-[GET /health](http://localhost:8000/health).
+Kiểm tra trường `supported` ở [GET /health](http://localhost:8000/health). Nếu chỉ thấy ô tô, kiểm tra
+`models/motorbike_fp32.onnx` và mã SHA-256 trong `models/motorbike.json`. Nếu file ONNX khác bản phát hành,
+hãy đổi tên file đó để giữ bản cũ rồi chạy lại lệnh tải và khởi động lại web.
 
 `POST /predict` trả về `levels` với mức cao nhất được chấp nhận **riêng theo từng loại xe**. Ví dụ
 `{"ô tô": 1, "xe máy": 2}`. Loại xe không có kết luận sẽ vắng mặt trong `levels`. Trường `level` ở gốc chỉ
@@ -59,7 +63,7 @@ docker run --rm -p 8000:8000 flood-level
 Cần Python 3.12 và nên có GPU NVIDIA.
 
 1. `pip install -r requirements.txt`
-2. `python -m floodlevel.download --train` để tải dữ liệu từ [Zenodo](https://zenodo.org/records/14833532) và các mô hình (khoảng 430 MB).
+2. `python -m floodlevel.download --train --car-only` để tải dữ liệu từ [Zenodo](https://zenodo.org/records/14833532) và các mô hình ô tô (khoảng 430 MB). Bỏ `--car-only` nếu muốn tải cả mô hình xe máy (tổng khoảng 1,1 GB).
 3. Chạy lần lượt:
 
 ```powershell
