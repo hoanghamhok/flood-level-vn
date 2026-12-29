@@ -3,11 +3,11 @@
 [![Kiểm thử](https://github.com/hoanghamhok/flood-level-vn/actions/workflows/ci.yml/badge.svg)](https://github.com/hoanghamhok/flood-level-vn/actions/workflows/ci.yml)
 [![Triển khai](https://github.com/hoanghamhok/flood-level-vn/actions/workflows/pages.yml/badge.svg)](https://github.com/hoanghamhok/flood-level-vn/actions/workflows/pages.yml)
 
-**[Mở demo trực tuyến](https://flood-level-vn.kh-ng-gian-l-9545.chatgpt.site/)** · [Kết quả trên ảnh Việt Nam](#kiểm-tra-trên-ảnh-việt-nam) · [Chạy trên máy](#chạy-trên-máy) · [Huấn luyện và xuất ONNX](docs/PHAT_TRIEN.md)
+**[Mở demo trực tuyến](https://hoanghamhok.github.io/flood-level-vn/)** · [Kết quả trên ảnh Việt Nam](#kiểm-tra-trên-ảnh-việt-nam) · [Chạy trên máy](#chạy-trên-máy) · [Huấn luyện và xuất ONNX](docs/PHAT_TRIEN.md)
 
 Từ một ảnh đường phố, Flood Level VN tìm ô tô và xe máy, đánh số từng xe rồi ước lượng nước ngập đến đâu trên bánh và thân xe. Khi bánh xe bị che, khung hình bị cắt hoặc điểm mô hình thấp, ứng dụng có thể từ chối kết luận.
 
-[![Bản demo với xe máy đi qua đoạn ngập ở TP.HCM, mức 2 tại xe số 1](docs/assets/demo.png)](https://flood-level-vn.kh-ng-gian-l-9545.chatgpt.site/)
+[![Bản demo với xe máy đi qua đoạn ngập ở TP.HCM, mức 2 tại xe số 1](docs/assets/demo.png)](https://hoanghamhok.github.io/flood-level-vn/)
 
 *Ảnh mẫu “Street flood in Saigon” của Bem photography, [CC BY 2.0](web/samples/CREDITS.md).*
 
@@ -123,7 +123,7 @@ docker run --rm -p 8000:8000 flood-level
 
 - [CI](.github/workflows/ci.yml) chạy Ruff và pytest. Các test cần trọng số sẽ tự bỏ qua khi chưa tải mô hình.
 - [GitHub Actions](.github/workflows/pages.yml) đóng gói bản web, chạy thử trong Chrome rồi phát hành lên GitHub Pages. Trước khi phát hành, mức tóm tắt của từng loại xe trên cả ba ảnh mẫu phải khớp với bản Python.
-- [Demo HTTPS](https://flood-level-vn.kh-ng-gian-l-9545.chatgpt.site/) được triển khai riêng trên Sites từ cùng bản dựng. Trình duyệt tải mô hình từ [bản phát hành web-v1](https://github.com/hoanghamhok/flood-level-vn/releases/tag/web-v1) qua máy chủ demo và kiểm tra SHA-256 trước khi chạy.
+- [Bản dự phòng](docs/PHAT_TRIEN.md#phát-hành-demo) được triển khai riêng trên Sites từ cùng bản dựng. Trình duyệt tải mô hình từ [bản phát hành web-v1](https://github.com/hoanghamhok/flood-level-vn/releases/tag/web-v1) qua máy chủ đó và kiểm tra SHA-256 trước khi chạy.
 - Bản web lưu trọng số lớn ở FP16, chuyển về FP32 khi tính và chạy lần lượt sáu mạng xe máy. Giải mã ảnh, nội suy và làm tròn có thể làm thay đổi số khung xe và điểm từng xe. Kết quả trên ba ảnh mẫu không thay thế đánh giá trên dữ liệu độc lập.
 
 [Xem cách huấn luyện, chạy lại đánh giá và cấu trúc mã nguồn](docs/PHAT_TRIEN.md).
